@@ -19,7 +19,16 @@ RSpec.describe 'Dynamic definition options cache invalidation', type: :model do
     change_setting('AllowDynamicMigrations', @prev_allow_dms)
   end
 
+  # Clear memos loaded by earlier specs, which may hold records whose transactions were since rolled back
+  before do
+    reset_active_model_configurations
+  end
+
   after do
+    reset_active_model_configurations
+  end
+
+  def reset_active_model_configurations
     [DynamicModel, ActivityLog, ExternalIdentifier].each(&:reset_active_model_configurations!)
   end
 
