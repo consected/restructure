@@ -189,6 +189,50 @@ RSpec.describe 'Issue #1406 - stale cached definition in background job', type: 
   # Confirms the fix also holds when the job actually round-trips through the
   # `delayed_job` ActiveJob adapter (YAML serialization to the delayed_jobs table
   # and back), rather than the in-process `:test` adapter used above.
+  it 'resolves a with value that reads _constants in the foreground, so the job gets it even from a stale worker' do
+    al_def = ActivityLog::PlayerContactPhone.definition
+
+    al_def.extra_log_types = <<~END_DEF
+      _constants:
+        c1: val1
+
+      step_1:
+        label: Step 1
+        save_trigger:
+          on_save:
+            - background:
+                with:
+                  c: '{{constants.c1}}'
+                do:
+                  - log:
+                      message: 'Context value {{background_context.c}}'
+    END_DEF
+    al_def.current_admin = @admin
+    al_def.force_regenerate = true
+    al_def.updated_at = DateTime.now + 1.second
+    al_def.save!
+    ActivityLog.refresh_outdated
+    al_def.reload
+    al_def.force_option_config_parse
+
+    logged_messages = []
+    allow(Rails.logger).to receive(:info) { |msg| logged_messages << msg }
+
+    @master.activity_log__player_contact_phones.create!(
+      select_call_direction: 'to player',
+      select_who: 'user',
+      extra_log_type: 'step_1',
+      player_contact: @player_contact,
+      master: @master,
+      current_user: @user
+    )
+
+    ActivityLog.definition_cache[al_def.id] = @stale_worker_definition
+    perform_enqueued_jobs
+
+    expect(logged_messages.find { |m| m.include?('Context value') }).to include('Context value val1')
+  end
+
   it 'loses _constants via the real delayed_job adapter too, and the fix corrects it' do
     al_def = ActivityLog::PlayerContactPhone.definition
 
