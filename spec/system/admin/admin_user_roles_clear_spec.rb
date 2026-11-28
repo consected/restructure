@@ -63,6 +63,11 @@ describe 'admin clear user roles', js: true, driver: $browser_driver do
     sleep 0.3
   end
 
+  # Choose the expected app type by id, rather than relying on the dropdown's first option
+  def select_app_type_option(select_name, app_type)
+    find("select[name=\"#{select_name}\"] option[value=\"#{app_type.id}\"]").select_option
+  end
+
   it 'clears all roles for a user in an app type' do
     visit admin_user_roles_path
     finish_page_loading
@@ -78,11 +83,7 @@ describe 'admin clear user roles', js: true, driver: $browser_driver do
 
     within '#clear-roles-block' do
       # Select app type
-      app_type_select = find('select[name="clear_app_type_id"]')
-      available_options = app_type_select.all('option').reject { |o| o.text.blank? }
-      raise 'No app types available in dropdown' unless available_options.any?
-
-      select available_options.first.text, from: 'clear_app_type_id'
+      select_app_type_option('clear_app_type_id', @app_type_1)
 
       # Submit the form
       click_button 'clear'
@@ -110,9 +111,7 @@ describe 'admin clear user roles', js: true, driver: $browser_driver do
     select_from_chosen_by_id('clear_user_id', user_no_roles.email)
 
     within '#clear-roles-block' do
-      app_type_select = find('select[name="clear_app_type_id"]')
-      available_options = app_type_select.all('option').reject { |o| o.text.blank? }
-      select available_options.first.text, from: 'clear_app_type_id'
+      select_app_type_option('clear_app_type_id', @app_type_1)
 
       click_button 'clear'
     end
@@ -131,9 +130,7 @@ describe 'admin clear user roles', js: true, driver: $browser_driver do
 
     within '#clear-roles-block' do
       # Don't select a user, just pick an app type and submit
-      app_type_select = find('select[name="clear_app_type_id"]')
-      available_options = app_type_select.all('option').reject { |o| o.text.blank? }
-      select available_options.first.text, from: 'clear_app_type_id'
+      select_app_type_option('clear_app_type_id', @app_type_1)
 
       click_button 'clear'
     end

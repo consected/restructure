@@ -106,6 +106,11 @@ describe 'admin copy user roles', js: true, driver: $browser_driver do
     sleep 0.3
   end
 
+  # Choose the expected app type by id, rather than relying on the dropdown's first option
+  def select_app_type_option(select_name, app_type)
+    find("select[name=\"#{select_name}\"] option[value=\"#{app_type.id}\"]").select_option
+  end
+
   it 'copies roles from source to target user' do
     # Navigate to user roles page
     visit admin_user_roles_path
@@ -124,13 +129,8 @@ describe 'admin copy user roles', js: true, driver: $browser_driver do
     select_from_chosen_by_id('to_user_id', @target_user.email)
 
     within '#copy-roles-block' do
-      # Select first available app type (label may differ from name)
-      app_type_select = find('select[name="app_type_id"]')
-      available_options = app_type_select.all('option').reject { |o| o.text.blank? }
-
-      raise 'No app types available in dropdown' unless available_options.any?
-
-      select available_options.first.text, from: 'app_type_id'
+      # Select the expected app type
+      select_app_type_option('app_type_id', @app_type_1)
 
       # Submit the form
       click_button 'copy'
@@ -160,10 +160,8 @@ describe 'admin copy user roles', js: true, driver: $browser_driver do
     select_from_chosen_by_id('to_user_id', @target_with_roles.email)
 
     within '#copy-roles-block' do
-      # Select first available app type
-      app_type_select = find('select[name="app_type_id"]')
-      available_options = app_type_select.all('option').reject { |o| o.text.blank? }
-      select available_options.first.text, from: 'app_type_id'
+      # Select the expected app type
+      select_app_type_option('app_type_id', @app_type_1)
 
       # Don't check force_not_empty
       click_button 'copy'
@@ -192,10 +190,8 @@ describe 'admin copy user roles', js: true, driver: $browser_driver do
     select_from_chosen_by_id('to_user_id', @target_with_roles.email)
 
     within '#copy-roles-block' do
-      # Select first available app type
-      app_type_select = find('select[name="app_type_id"]')
-      available_options = app_type_select.all('option').reject { |o| o.text.blank? }
-      select available_options.first.text, from: 'app_type_id'
+      # Select the expected app type
+      select_app_type_option('app_type_id', @app_type_1)
 
       # Check force_not_empty
       check 'force_not_empty'
@@ -226,10 +222,8 @@ describe 'admin copy user roles', js: true, driver: $browser_driver do
     select_from_chosen_by_id('to_user_id', @target_with_roles.email)
 
     within '#copy-roles-block' do
-      # Select first available app type
-      app_type_select = find('select[name="app_type_id"]')
-      available_options = app_type_select.all('option').reject { |o| o.text.blank? }
-      select available_options.first.text, from: 'app_type_id'
+      # Select the expected app type
+      select_app_type_option('app_type_id', @app_type_1)
 
       # Check both options
       check 'force_not_empty'
