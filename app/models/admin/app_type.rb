@@ -64,9 +64,9 @@ class Admin
 
       @old_olat = olat
       @active_app_types = if olat
-                            Admin::AppType.active.where(id: olat).reload
+                            Admin::AppType.active.where(id: olat).order(:id).reload
                           else
-                            active.reload
+                            active.order(:id).reload
                           end
     end
 
