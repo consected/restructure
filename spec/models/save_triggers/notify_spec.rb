@@ -222,6 +222,25 @@ RSpec.describe SaveTriggers::Notify, type: :model do
         expect(notification.content_template_name).to eq @content.name
       end
 
+      it 'resolves a content template name for each entry of an array configuration' do
+        @al.update!(notes: @content.name, current_user: @user)
+
+        trigger = SaveTriggers::Notify.new(
+          [
+            template_name_config(layout_template: @layout.name, content_template: @content.name),
+            template_name_config(layout_template: @layout.name, content_template: '{{notes}}')
+          ],
+          @al
+        )
+        allow(trigger).to receive(:queue_job)
+
+        trigger.perform
+
+        expect(@al.save_trigger_results['notify_errors']).to eq [nil, nil]
+        expect(@al.save_trigger_results['notify_messages'].map(&:content_template_name))
+          .to eq [@content.name, @content.name]
+      end
+
       it 'validates unresolved layout and content names instead of using their expressions' do
         trigger = SaveTriggers::Notify.new(
           template_name_config(layout_template: '{{missing_template}}',

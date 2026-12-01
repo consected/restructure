@@ -10,8 +10,8 @@ The trigger runs in two stages, and it matters which values are resolved in each
 
 When the trigger fires, the recipients, `layout_template:` and `content_template:` names,
 `subject:`, the string values of `extra_substitutions:` and `content_template_text:` are
-substituted against the record that fired it, while that record is still in memory. A message notification record is then
-created holding those resolved values, and a job is queued to send it.
+substituted against the record that fired it, while that record is still in memory. A message
+notification record is then created holding those resolved values, and a job is queued to send it.
 
 The message body is not rendered until that job runs. It re-loads the record from the
 database by ID and substitutes the layout together with the content in a single pass, so
@@ -23,7 +23,7 @@ This gives the two ways of supplying content different behaviour:
 | --- | --- | --- |
 | Substituted when the trigger fires | Yes, against the in-memory record | Only the template name is resolved; the template content is not stored |
 | Substituted when the message is sent | Yes, with the layout | Yes, with the layout |
-| A tag that can not be resolved | Silently replaced with a blank at the first stage, so it never reaches the second | Raises an error when the message is sent |
+| A tag that can not be resolved | Silently replaced with a blank at the first stage, so it never reaches the second | Raises an error when the message is sent. A tag in `layout_template:` or `content_template:` resolves to a blank at trigger time, so the notification fails validation and is recorded in `notify_errors` |
 
 Values held on the record but not yet saved are therefore visible to
 `content_template_text:` and to the `layout_template:` and `content_template:` names when the
