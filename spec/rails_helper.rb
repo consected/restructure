@@ -286,7 +286,7 @@ RSpec.configure do |config|
   end
 
   config.before(:each) do
-    SetupHelper.raise_if_stale_instance_variables!(instance_variables)
+    SetupHelper.raise_if_stale_instance_variables!(instance_variables, self)
   end
 
   default_2fa_idle_timeout = Settings::TwoFactorAuthIdleTimeout
