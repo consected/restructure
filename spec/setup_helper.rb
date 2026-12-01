@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'tmpdir'
 require "#{Rails.root}/spec/support/user_support"
 require "#{Rails.root}/spec/support/seeds"
 require './db/table_generators/external_identifiers_table'
@@ -9,17 +10,28 @@ $STARTED_AT = DateTime.now.to_i
 module SetupHelper
   SpecTallyTable = 'rails_spec_db_tally'
   DefaultMigrationsDir = 'db/migrations'
-  LAZY_APP_SCHEMAS = %w[play_ipa sample_tracking study_info study_rec].freeze
+  LAZY_APP_SCHEMAS = %w[biodata play_ipa sample_tracking study_info study_rec].freeze
 
+  # Tally table rows that record suspended app definitions, as well as completed global setups
   class AppDefinitionTally < ActiveRecord::Base
     self.table_name = 'ml_app.rails_spec_db_tally'
     self.primary_key = nil
   end
 
+  # The definition classes whose records are suspended and resumed for lazy app schemas
+  # @return [Array<Class>] ExternalIdentifier, DynamicModel and ActivityLog
   def self.app_definition_classes
     [ExternalIdentifier, DynamicModel, ActivityLog]
   end
 
+  # Disable the active external identifiers, dynamic models and activity logs in the given lazy app schemas.
+  #
+  # Each suspended definition is recorded in the tally table as +suspended_app_definition/<class>/<id>+,
+  # so {resume_app_definitions} can find and restore it.
+  #
+  # @param [Array<String>] schemas lazy app schema names from {LAZY_APP_SCHEMAS}; all of them if none are given
+  # @raise [ArgumentError] if any schema is not in {LAZY_APP_SCHEMAS}
+  # @return [void]
   def self.suspend_app_definitions(*schemas)
     schemas = LAZY_APP_SCHEMAS if schemas.empty?
     raise ArgumentError, 'Not a lazy app schema' unless (schemas - LAZY_APP_SCHEMAS).empty?
@@ -32,10 +44,12 @@ module SetupHelper
         next if ids.empty?
 
         names = ids.map { |id| "suspended_app_definition/#{klass.name}/#{id}" }
+        # Only add tally rows for definitions not already suspended, so repeated suspends do not duplicate them
         existing_names = AppDefinitionTally.where(name: names).pluck(:name)
         rows = (names - existing_names).map { |name| { name:, updated_at: Time.current } }
         AppDefinitionTally.insert_all!(rows) if rows.any?
         definitions.where(id: ids).update_all(disabled: true, updated_at: Time.current)
+        # Drop cached definitions so the disabled state is picked up
         ids.each { |id| klass.definition_cache.delete(id) }
         changed = true
       end
@@ -43,6 +57,12 @@ module SetupHelper
     refresh_app_definitions if changed
   end
 
+  # Re-enable the definitions suspended by {suspend_app_definitions} for the given lazy app schemas,
+  # regenerate their models and remove their tally rows.
+  #
+  # @param [Array<String>] schemas lazy app schema names from {LAZY_APP_SCHEMAS}; at least one is required
+  # @raise [ArgumentError] if no schemas are given, or any schema is not in {LAZY_APP_SCHEMAS}
+  # @return [void]
   def self.resume_app_definitions(*schemas)
     raise ArgumentError, 'Not a lazy app schema' unless schemas.any? && (schemas - LAZY_APP_SCHEMAS).empty?
 
@@ -51,6 +71,7 @@ module SetupHelper
       app_definition_classes.each do |klass|
         prefix = "suspended_app_definition/#{klass.name}/"
         names = AppDefinitionTally.where('name LIKE ?', "#{prefix}%").pluck(:name)
+        # The definition id is the suffix of the tally name
         ids = names.map { |name| Integer(name.delete_prefix(prefix)) }
         definitions = klass.where(schema_name: schemas, id: ids)
         restored = definitions.to_a
@@ -61,6 +82,7 @@ module SetupHelper
         AppDefinitionTally.where(name: restored_names).delete_all
       end
     end
+    # Models are only regenerated when something was resumed
     return if resumed.empty?
 
     app_definition_classes.each(&:reset_active_model_configurations!)
@@ -71,46 +93,76 @@ module SetupHelper
     refresh_app_definitions
   end
 
+  # Reset the active model configurations of all app definition classes, reload the configs and clear the Rails cache.
+  # @return [void]
   def self.refresh_app_definitions
     app_definition_classes.each(&:reset_active_model_configurations!)
     reload_configs
     Rails.cache.clear
   end
 
-  def self.raise_if_stale_instance_variables!(instance_variables)
+  # Check that instance variables do not hold objects whose class has since been reloaded.
+  #
+  # Reloaded classes leave stale objects behind, which fail in hard-to-trace ways. Values that
+  # are nil, unnamed, a CollectionProxy or not a constant class name are skipped. The check
+  # returns as soon as it finds a variable whose class is current, so later variables are not checked.
+  #
+  # @param [Array<Symbol>] instance_variables names of the instance variables to check,
+  #   usually from +instance_variables+
+  # @param [Object] context the object that holds the instance variables, such as the example
+  # @raise [FphsException] if a variable's class has been reloaded or its constant removed
+  # @return [void]
+  def self.raise_if_stale_instance_variables!(instance_variables, context)
     instance_variables.each do |var|
       # Check if the variable's class has been reloaded since it was assigned
-      var_val = instance_variable_get(var)
+      var_val = context.instance_variable_get(var)
       var_class = var_val.class
       next if var_class&.name.nil? # Typically if an instance variable is holding a Class object itself
       # CollectionProxy is just a wrapper, skip it
       next if var_class.name == 'ActiveRecord::Associations::CollectionProxy'
       next unless var_class.name =~ /^[A-Z]/ # Skip non-constant class names (e.g., "scantrons")
-      return if var_class == var_class.name.constantize
+
+      # A removed constant means the class was reloaded without it, so the object is stale too
+      current_class = begin
+        var_class.name.constantize
+      rescue NameError
+        nil
+      end
+      next if var_class == current_class
 
       raise FphsException, "Class of instance variable #{var} (#{var_class.name}) has been reloaded in #{self}. Please reassign it within the test to avoid stale class issues."
     end
   end
 
+  # The admin used for automated changes made during setup. Created once and memoized.
+  # @return [Admin]
   def self.auto_admin
     @auto_admin ||= ::UserSupport.create_admin('auto-admin').first
   end
 
+  # The admin used for registration. Recreated if the memoized record no longer exists.
+  # @return [Admin]
   def self.registration_admin
     @registration_admin = nil if @registration_admin && !Admin.exists?(id: @registration_admin.id)
     @registration_admin ||= ::UserSupport.create_admin('registration').first
   end
 
+  # The name of the database the spec suite is connected to
+  # @return [String]
   def self.db_name
     ActiveRecord::Base.connection.current_database
   end
 
+  # Remove all pending delayed jobs, so none run during the tests
+  # @return [void]
   def self.clear_delayed_job
     put_now 'Clear delayed_job'
 
     ActiveRecord::Base.connection.execute 'truncate delayed_jobs;'
   end
 
+  # Ensure the template user (+Settings::TemplateUserEmail+) exists, seeding it from +db/seeds.rb+ if it does not.
+  # @return [void]
   def self.setup_template_user
     put_now 'Setup template user'
     # Do some setup that could impact all tests through the availability of master associations
@@ -124,6 +176,12 @@ module SetupHelper
     Rails.cache.clear
   end
 
+  # Create the app types, external identifiers, activity logs and test dynamic models used by the specs.
+  #
+  # Skipped if the +app_setup+ tally entry is present. Records that entry when complete.
+  #
+  # @raise [FphsException] if the +bhs_assignments+ resource is not set up
+  # @return [void]
   def self.full_app_setup
     return if spec_tally_done?('app_setup')
 
@@ -149,6 +207,7 @@ module SetupHelper
     SetupHelper.setup_ref_data_app
 
     put_now 'Handle zeus_bulk_message'
+    # Disable enabled zeus_bulk_message activity logs so they do not interfere with the tests
     als = ActivityLog.active.where(item_type: 'zeus_bulk_message')
     als.each do |a|
       a.update! current_admin: a.admin, disabled: true if a.enabled?
@@ -169,6 +228,9 @@ module SetupHelper
     SetupHelper.add_to_spec_db('app_setup')
   end
 
+  # Delete leftover test migration files from the app migrations directory, including rolled back migrations.
+  # Only test-named files are removed from the per-schema test folders.
+  # @return [void]
   def self.clean_app_migrations_dirs
     put_now 'Clean app migrations dirs'
     app_migrations_root = Rails.root.join(Admin::MigrationGenerator.app_migrations_root)
@@ -180,10 +242,18 @@ module SetupHelper
     FileUtils.rm_f Dir.glob(File.join(app_migrations_root, 'test', '*test_*.rb'))
   end
 
+  # The directory where rolled back app migration files are kept
+  # @return [Pathname]
   def self.rolled_back_migrations_dirname
     Rails.root.join(Admin::MigrationGenerator.app_migrations_root, 'rolled_back')
   end
 
+  # Move rolled back migration files into {rolled_back_migrations_dirname}.
+  #
+  # Files that do not exist are skipped. A failed move is logged as a warning rather than raised.
+  #
+  # @param [Array<String>] files paths of the migration files to move
+  # @return [void]
   def self.move_rolled_back_migration_files(files)
     FileUtils.mkdir_p rolled_back_migrations_dirname
     files.each do |file|
@@ -195,12 +265,16 @@ module SetupHelper
     end
   end
 
+  # Delete all migration files in {rolled_back_migrations_dirname}
+  # @return [void]
   def self.clean_rolled_back_migrations_dir
     Dir.glob(File.join(rolled_back_migrations_dirname, '*.rb')).each do |file|
       FileUtils.rm_f file
     end
   end
 
+  # Set up, then clear the temporary and compiled output of the Handlebars precompiler
+  # @return [void]
   def self.clean_handlebars_dirs
     put_now 'Clean Handlebars precompiled dirs'
     HandlebarsPrecompiler.setup_directories
@@ -209,7 +283,10 @@ module SetupHelper
   end
 
   # Remove any leftover app migration files for specified schema(s) to avoid conflicts
-  # when the config is re-imported.
+  # when the config is re-imported. This deletes the schema directories under the app migrations root.
+  #
+  # @param [Array<String>] schema_names schema names whose app migration directories are deleted
+  # @return [void]
   def self.cleanup_migrations(*schema_names)
     puts "Cleaning up migrations for schemas: #{schema_names.join(', ')}"
     schema_names.each do |schema_name|
@@ -219,6 +296,12 @@ module SetupHelper
     end
   end
 
+  # Prepare the test database for the spec suite and run the spec migrations.
+  #
+  # Drops and recreates the +redcap_test+ and +dynamic_test+ schemas, which destroys any data in them.
+  # Removes the listed +schema_migrations+ versions so they run again, then migrates from +spec/migrations+.
+  #
+  # @return [void]
   def self.run_test_migrations
     # Checks for pending migrations before tests are run.
     # If you are not using ActiveRecord, you can remove this line.
@@ -255,6 +338,10 @@ module SetupHelper
     SetupHelper.check_bhs_assignments_table
   end
 
+  # Check whether the +bhs_assignments+ table exists, clearing the schema cache first.
+  # @param [Boolean, nil] fail raise an error if the table is missing
+  # @raise [RuntimeError] if +fail+ is truthy and the table is missing
+  # @return [Boolean] whether the table exists
   def self.check_bhs_assignments_table(fail = nil)
     ActiveRecord::Base.connection.schema_cache.clear!
     res = ActiveRecord::Base.connection.table_exists?('bhs_assignments')
@@ -264,6 +351,12 @@ module SetupHelper
     res
   end
 
+  # Set up the full test database: validate it, run the default migrations, set up the app DBs and seed it.
+  #
+  # Records the +db_setup+ tally entry when complete.
+  #
+  # @raise [RuntimeError] if the +bhs_assignments+ table is missing, or Scantron is not defined after seeding
+  # @return [void]
   def self.setup_full_test_db
     put_now 'Validate and setup app dbs'
     SetupHelper.validate_db_setup
@@ -287,6 +380,11 @@ module SetupHelper
     add_to_spec_db('db_setup')
   end
 
+  # Create the SQL-defined tables, functions and triggers for the app DBs: eSign, BHS, adders and bulk messaging.
+  #
+  # Each group runs only when its marker table is missing, so existing setups are left in place.
+  #
+  # @return [void]
   def self.setup_app_dbs
     puts 'Setup app DBs'
 
@@ -341,6 +439,11 @@ module SetupHelper
     ActiveRecord::Base.connection.schema_cache.clear!
   end
 
+  # Check the test database is usable: a +.pgpass+ entry exists for it, and the +fphsetl+ role is present.
+  #
+  # @raise [RuntimeError] if the +.pgpass+ entry or the +fphsetl+ role is missing
+  # @raise [Errno::ENOENT] if +~/.pgpass+ does not exist
+  # @return [void]
   def self.validate_db_setup
     puts 'DB validation'
 
@@ -354,6 +457,44 @@ module SetupHelper
     raise "Database #{db_name} does not have role fphsetl set up" unless res == 1
   end
 
+  # Run a single checked-in app migration without loading duplicate migration names from other app folders.
+  #
+  # The migration is copied to a temporary directory on its own, so only that file is run.
+  #
+  # @param [String] schema_name app migration directory under db/app_migrations
+  # @param [Integer] version migration version to run
+  # @raise [RuntimeError] if no migration with that version is found for the schema
+  # @return [void]
+  def self.run_app_migration(schema_name, version)
+    migration_file = Rails.root.glob("db/app_migrations/#{schema_name}/#{version}_*.rb").first
+    raise "App migration #{version} was not found for #{schema_name}" unless migration_file
+
+    connection = ActiveRecord::Base.connection
+    original_search_path = connection.schema_search_path
+    begin
+      # The migration DSL validates its target schema against the connection search path.
+      connection.schema_search_path = (Admin::MigrationGenerator.current_search_paths + [schema_name, 'public']).uniq.join(',')
+      temporary_root = Rails.root.join('tmp/agent-tmp')
+      FileUtils.mkdir_p temporary_root
+      # Copy only the requested file, so the migration context does not load other migrations
+      Dir.mktmpdir('app_migration_', temporary_root) do |migration_dir|
+        FileUtils.cp(migration_file, migration_dir)
+        migration_context = Admin::MigrationGenerator.migration_context(migration_dir)
+        # Test database templates can retain the version after omitting the app table itself.
+        migration_table = connection.quote_table_name(migration_context.schema_migration.table_name)
+        connection.delete(
+          "DELETE FROM #{migration_table} WHERE version = #{connection.quote(version.to_s)}"
+        )
+        migration_context.migrate
+      end
+    ensure
+      connection.schema_search_path = original_search_path
+      Admin::MigrationGenerator.tables_and_views_reset!
+    end
+  end
+
+  # Run the default migrations in +db/migrations+ against the current database.
+  # @return [void]
   def self.migrate_if_needed
     puts 'Check migrations'
 
@@ -361,6 +502,8 @@ module SetupHelper
     Admin::MigrationGenerator.migrate(DefaultMigrationsDir)
   end
 
+  # Reload the app type configs, then the dynamic model, activity log and external identifier definitions and routes.
+  # @return [void]
   def self.reload_configs
     put_now 'Reload configs'
     Rails.logger.info 'Reload configs'
@@ -373,12 +516,20 @@ module SetupHelper
     DynamicModel.routes_reload
   end
 
+  # Check that no more than one active activity log exists for +bhs_assignment+.
+  # @raise [RuntimeError] if more than one +bhs_assignment+ activity log is found
+  # @return [void]
   def self.check_activity_logs
     res = ActivityLog.conflicting_definitions('bhs_assignment', nil, nil)
     # puts res.pluck(:id, :name, :item_type, :rec_type, :process_name)
     raise 'multiple bhs_assignment activity logs already exist' if res.length > 1
   end
 
+  # Disable duplicate active activity logs that share an item_type, rec_type and process_name.
+  #
+  # The first matching log in each group is kept, and the others are disabled.
+  #
+  # @return [void]
   def self.clean_conflicting_activity_logs
     sets = ActivityLog.active.select(:item_type, :rec_type, :process_name).distinct.reorder('').pluck(:item_type, :rec_type, :process_name)
     sets.each do |s|
@@ -392,12 +543,21 @@ module SetupHelper
     end
   end
 
+  # Seed the database for feature (system) specs. The options argument is not currently used.
+  # @param [Hash] _options unused
+  # @return [void]
   def self.feature_setup(_options = {})
     Rails.logger.info 'Feature setup'
     Seeds.setup
     # MasterDataSupport.create_data_set_outside_tx options
   end
 
+  # Create the player contact activity log table for a process in the +dynamic_test+ schema, if it does not exist.
+  #
+  # For example, +:email+ gives the table +activity_log_player_contact_emails+.
+  #
+  # @param [Symbol, String] process_name process name, such as +:email+ or +:embed_test+
+  # @return [void]
   def self.setup_al_player_contact(process_name)
     suffix = process_name.to_s.pluralize
     msg = "Setting up al player contact #{suffix}"
@@ -417,7 +577,11 @@ module SetupHelper
     Rails.cache.clear
   end
 
-  # Setup Activity Log Player Contact Phones
+  # Set up the Activity Log Player Contact Phones definition: seed its general selections and definition,
+  # reload configs and update its tracker events.
+  #
+  # @raise [RuntimeError] if +ActivityLog::PlayerContactPhone+ is not defined after setup
+  # @return [void]
   def self.setup_al_player_contact_phones
     Rails.logger.info 'Setting up al player contact phones'
     # Ensure that we seed the database, otherwise the PlayerContactPhonesController class does not exist
@@ -434,8 +598,16 @@ module SetupHelper
     ActivityLog::PlayerContactPhone.definition.update_tracker_events
   end
 
-  # Setup a general Activity Log, with the template of an Activity Log Player Contact Phones, but
-  # named uniquely and attached to chosen item_type / rec_type
+  # Set up a general test Activity Log, using the template of an Activity Log Player Contact Phones but named
+  # uniquely and attached to the chosen item_type and rec_type. Creates the table and definition if they are missing,
+  # and regenerates the model if needed.
+  #
+  # @param [String] name unique name for the activity log
+  # @param [Symbol, String] process_name process name for the activity log
+  # @param [Symbol, String] item_type item type the activity log is attached to
+  # @param [Symbol, String, nil] rec_type optional record type
+  # @raise [RuntimeError] if the activity log cannot be set up, with the original error and backtrace in the message
+  # @return [Class] the generated +ActivityLog::...+ class
   def self.setup_al_gen_tests(name, process_name, item_type, rec_type: nil)
     Seeds::GeneralSelections.setup if item_type&.to_s == 'player_contact'
 
@@ -479,6 +651,7 @@ module SetupHelper
     # Re-enable if previously disabled so the same DB record (and id) is reused,
     # preventing the definition_cache from pointing to a stale entry with a different id
     res.disabled = false if res.disabled?
+    # Clean up other activity logs that conflict with this item_type, rec_type and process_name
     cleaned = ActivityLogSupport.cleanup_matching_activity_logs(item_type, rec_type, process_name, admin: auto_admin, excluding_id: res&.id)
 
     was_active = res.active_model_configuration?
@@ -510,6 +683,17 @@ module SetupHelper
           "=> #{res} - was_active: #{was_active} - cleaned: #{cleaned&.map(&:id)} - #{e}\n#{e.backtrace.join("\n")}"
   end
 
+  # Create a test external identifier table, and remember its table and attribute names in instance variables.
+  #
+  # Existing tables are left in place. Table and attribute names default from +name+.
+  #
+  # @param [String] name identifier name, used in the default table and attribute names
+  # @param [String, nil] implementation_table_name table name, defaulting to +test_external_<name>_identifiers+
+  # @param [String, nil] implementation_attr_name attribute name, defaulting to +test_<name>_id+
+  # @param [Object, nil] created_by passed to +TableGenerators.external_identifiers_table+
+  # @param [Object, nil] assign_access passed to +TableGenerators.external_identifiers_table+
+  # @param [Object, nil] add_disabled passed to +TableGenerators.external_identifiers_table+
+  # @return [void]
   def self.setup_ext_identifier(name = 'test7', implementation_table_name: nil, implementation_attr_name: nil, created_by: nil, assign_access: nil, add_disabled: nil)
     Rails.logger.info "Setting up external identifier #{name}"
     @implementation_table_name = implementation_table_name || "test_external_#{name}_identifiers"
@@ -518,10 +702,17 @@ module SetupHelper
     TableGenerators.external_identifiers_table(@implementation_table_name, true, @implementation_attr_name, created_by, assign_access, add_disabled, skip_if_exists: true)
   end
 
+  # Import a new test BHS-style app type from the +bhs_app_type_test_config.json+ fixture.
+  #
+  # Existing Brain Health Study app types are disabled first, and the external identifier and limited access
+  # controls on the new app type are disabled.
+  #
+  # @return [Admin::AppType] the newly imported app type
   def self.setup_test_app
     MasterSupport.disable_existing_records(nil, external_id_attribute: 'bhs_id')
     ata = Admin::AppType.active
     admin = Admin.active.first
+    # Retire existing Brain Health Study app types so the test app is the only one with that label
     ata.where(label: 'Brain Health Study').or(ata.where(name: 'bhs')).each { |a| a.update!(disabled: true, label: 'BHS OLD', name: "bhs-old-#{a.id}", current_admin: admin) }
     reload_configs
 
@@ -547,6 +738,7 @@ module SetupHelper
     end
 
     new_app_type = Admin::AppType.where(name: app_name).active.first
+    # Disable external ID and limited access controls on the new app type
     Admin::UserAccessControl.active.where(
       app_type_id: new_app_type.id,
       resource_type: %i[external_id_assignments limited_access]
@@ -558,6 +750,8 @@ module SetupHelper
     new_app_type
   end
 
+  # Import the ref-data test app from its fixture config, then create its NFS directories.
+  # @return [Admin::AppType, nil] the ref-data app type, or nil if it was not imported
   def self.setup_ref_data_app
     app_name = 'ref-data'
 
@@ -567,6 +761,8 @@ module SetupHelper
     setup_ref_data_app_nfs
   end
 
+  # Create the NFS container directory for the ref-data app type, if the app type exists.
+  # @return [Admin::AppType, nil] the ref-data app type, or nil if it does not exist
   def self.setup_ref_data_app_nfs
     app_name = 'ref-data'
     a = Admin::AppType.active.find_by(name: app_name)
@@ -580,6 +776,8 @@ module SetupHelper
     a
   end
 
+  # Create a directory in the NFS store for each group ID in the filesystem's group range.
+  # @return [void]
   def self.setup_nfs_group_directories
     NfsStore::Manage::Filesystem.group_id_range.each do |i|
       check_dir = File.join(NfsStore::Manage::Filesystem.nfs_store_directory,
@@ -588,6 +786,11 @@ module SetupHelper
     end
   end
 
+  # Delete and recreate the NFS store and temporary directories, including group and ref-data directories.
+  #
+  # This removes any existing contents of the NFS store.
+  #
+  # @return [void]
   def self.setup_nfs_directories
     FileUtils.rm_rf NfsStore::Manage::Filesystem.nfs_store_directory
     FileUtils.mkdir_p NfsStore::Manage::Filesystem.nfs_store_directory
@@ -597,23 +800,27 @@ module SetupHelper
     setup_ref_data_app_nfs
   end
 
-  # Setup an app database structure
+  # Run each SQL file through +psql+ against the test database, in order.
   #
-  # @param [String] sql_source_dir location of the SQL files to be run
-  # @param [String] sql_files list of SQL files to be run through PSQL
+  # @param [Pathname, String] sql_source_dir location of the SQL files, relative to the Rails root
+  # @param [Array<String>] sql_files file names to run from +sql_source_dir+
+  # @return [void]
   def self.setup_app_db(sql_source_dir, sql_files)
     sql_files.each do |fn|
       sqlfn = Rails.root.join(sql_source_dir, fn)
       puts "Running psql: #{sqlfn}"
       host_arg = '-h "${USE_PG_HOST}"' if ENV['USE_PG_HOST']
       user_arg = '-U ${USE_PG_UNAME}' if ENV['USE_PG_UNAME']
+      # Runs psql in a subprocess, so SQL errors do not raise here and need checking separately
       `PGOPTIONS='--search_path=ml_app --client-min-messages=warning' psql -v ON_ERROR_STOP=ON -d #{db_name} #{user_arg} #{host_arg} < "#{sqlfn}"`
     rescue ActiveRecord::StatementInvalid => e
       puts "Exception due to PG error?... #{e}"
     end
   end
 
-  # Create a necessary view that is missing from the app config, which is used by the activity log implementation for label handling
+  # Create or replace the +dynamic.view_activity_labels+ view, which the activity log implementation uses to read
+  # labels from each log's +extra_log_types+. The view is not part of the app config, so it is created here.
+  # @return [void]
   def self.create_view_activity_labels
     ActiveRecord::Base.connection.execute <<~'SQL'
       CREATE SCHEMA IF NOT EXISTS dynamic;
@@ -632,8 +839,11 @@ module SetupHelper
     SQL
   end
 
-  # Create and check the spec tally table
-  # to flag if global setups have been run
+  # Create the spec tally table in +ml_app+ if it is missing, then return its rows.
+  #
+  # The table records which global setups have been run.
+  #
+  # @return [Array<Hash>] rows of the spec tally table, with +name+ and +updated_at+
   def self.check_spec_db
     tn = SpecTallyTable
     unless Admin::MigrationGenerator.table_or_view_exists_in_schema?(tn, 'ml_app')
@@ -647,25 +857,40 @@ module SetupHelper
     res = res.to_a
   end
 
-  # Check if a specific setup has been done
+  # Check whether a global setup has been recorded in the spec tally table.
+  # @param [String] name setup name, such as +'app_setup'+
+  # @return [Boolean]
   def self.spec_tally_done?(name)
     spec_tally_names.include?(name)
   end
 
-  # Get the names of items in the spec tally table
+  # Get the names of the global setups recorded in the spec tally table.
+  # @return [Array<String>]
   def self.spec_tally_names
     check_spec_db.map { |r| r['name'] }
   end
 
-  # Add an entry to the spec tally table when global setups are done
+  # Record that a global setup has completed, in the spec tally table.
+  # @param [String] name setup name, such as +'app_setup'+
+  # @param [Time] updated_at timestamp stored with the entry
+  # @return [void]
   def self.add_to_spec_db(name, updated_at: Time.now)
     res = ActiveRecord::Base.connection.execute("insert into #{SpecTallyTable} (name, updated_at) values ('#{name}', '#{updated_at}');")
   end
 
+  # Import an app type from a JSON or YAML config file, as the auto admin.
+  #
+  # Before importing, activity logs named +name+ are disabled, except one, so the import does not see duplicates.
+  #
+  # @param [String] name app type name to import as
+  # @param [Pathname, String] config_dir directory containing the config file, relative to the Rails root
+  # @param [String] config_fn config file name; its extension (+json+ or +yaml+) sets the format
+  # @return [Array] the result of +Admin::AppTypeImport.import_config+, as +[app_type, results]+
   def self.setup_app_from_import(name, config_dir, config_fn)
     admin = auto_admin
 
     als = ActivityLog.active.where(name:)
+    # Keep one activity log with this name, so the import does not see duplicates
     als.where('id <> ?', als.first&.id).update_all(disabled: true) if als.count != 1
     reload_configs
     format = config_fn.split('.').last.to_sym
@@ -681,8 +906,12 @@ module SetupHelper
     res
   end
 
-  # Used only to get responses from live API requests so they can be
-  # made into stub_request arguments
+  # Allow live network requests and print each outgoing request with its stubbing instructions and response.
+  #
+  # Used only to get responses from live API requests so they can be made into +stub_request+ arguments.
+  # The logging stays active for the rest of the run, since WebMock is not reset.
+  #
+  # @return [void]
   def self.get_webmock_responses
     WebMock.allow_net_connect!
     WebMock.after_request do |request_signature, response|
@@ -711,9 +940,9 @@ module SetupHelper
     end
   end
 
-  #
-  # Run extra setups in environment specific "sourced" specs
-  # @return [<Type>] <description>
+  # Run the procs registered with {add_to_extra_setups}, in the order they were added.
+  # Used for environment specific setups from "sourced" specs.
+  # @return [void]
   def self.run_extra_setups
     @@extra_setups ||= []
     @@extra_setups.each do |setup_proc|
@@ -722,14 +951,20 @@ module SetupHelper
     end
   end
 
-  #
-  # Add a block to be run as part of extra setups from environment specific "sourced" specs
-  # @param [Lambda] block - to be run later
+  # Register a proc to run later with {run_extra_setups}. Used by environment specific "sourced" specs.
+  # @param [Proc] block proc to call when the extra setups run
+  # @return [void]
   def self.add_to_extra_setups(block)
     @@extra_setups ||= []
     @@extra_setups << block
   end
 
+  # Summarise the seed tables, so changes made during a test can be detected.
+  #
+  # For each table this records the row count, the latest +updated_at+, and an md5 hash of the
+  # +id+ and +disabled+ values.
+  #
+  # @return [Hash{String => Hash}] the summary for each table, keyed by table name
   def self.seed_database_info
     put_now 'Getting seed database info'
     table_list = %w[app_types app_configurations message_templates
@@ -753,18 +988,29 @@ module SetupHelper
     results
   end
 
+  # The seed database summary captured by {seed_database}, used as the baseline for later comparisons
+  # @return [Hash{String => Hash}, nil] the baseline summary, or nil if {seed_database} has not run
   def self.orig_seed_database_info
     @orig_seed_database_info
   end
 
+  # Check whether the current seed database summary matches the baseline, with no entry that differs from it.
+  # @return [Boolean]
   def self.seed_database_info_correct?
     (seed_database_info.to_a - orig_seed_database_info.to_a).empty?
   end
 
+  # The entries of the current seed database summary that differ from the baseline.
+  # @return [Hash] the differing entries, keyed by table name
   def self.seed_database_info_diff
     (seed_database_info.to_a - orig_seed_database_info.to_a).to_h
   end
 
+  # Seed the database once per suite run, then capture the seed summary as the baseline.
+  #
+  # Seeding is recorded in the spec tally table, so it is skipped if it has already run.
+  #
+  # @return [Hash{String => Hash}] the baseline seed database summary
   def self.seed_database
     put_now 'Seeding database'
     unless SetupHelper.spec_tally_done?('seed_database')
@@ -775,12 +1021,17 @@ module SetupHelper
     @orig_seed_database_info = seed_database_info
   end
 
+  # Record a change to the seed database, if its summary no longer matches the baseline.
+  # @param [String, Array] caller_info description of the code that made the change, typically from +caller+
+  # @return [void]
   def self.record_seed_database_info_change(caller_info)
     return if SetupHelper.seed_database_info_correct?
 
     seed_database_info_changes << [caller_info, SetupHelper.seed_database_info_diff]
   end
 
+  # Changes recorded by {record_seed_database_info_change}.
+  # @return [Array<Array(Object, Hash)>] pairs of caller info and the differing summary entries
   def self.seed_database_info_changes
     @seed_database_info_changes ||= []
   end
