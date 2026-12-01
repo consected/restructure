@@ -109,7 +109,7 @@ class SaveTriggers::Notify < SaveTriggers::SaveTriggersBase
     @list_type = config[:list_type]
     @emails = config[:emails]
     @default_country_code = config[:default_country_code]
-    @layout_template = config[:layout_template]
+    @layout_template = substitute_from_item(config[:layout_template])
     @on_complete = config[:on_complete] || @on_complete_triggers
     @from_user_email = config[:from_user_email]
     @ignore_no_recipients = config[:ignore_no_recipients]
@@ -294,7 +294,7 @@ class SaveTriggers::Notify < SaveTriggers::SaveTriggersBase
   # The content template name to use to retrieve the actual text for the notification message
   # @return [String | nil]
   def content_template
-    config[:content_template]
+    substitute_from_item(config[:content_template])
   end
 
   #
