@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Purpose: Controller specs for ReportsController, covering report lookup by id and the JSON output of report results.
+
 require 'rails_helper'
 
 RSpec.describe ReportsController, type: :controller do
@@ -50,5 +52,17 @@ RSpec.describe ReportsController, type: :controller do
 
     get :show, params:  { id: @test_report.item_type.to_s }
     expect(response).to have_http_status 400
+  end
+
+  it 'does not echo the internal :ids_filter_previous binding in JSON search attributes' do
+    @test_report = @report1
+    setup_report_access
+
+    get :show, params: { id: @test_report.id, format: :json, search_attrs: { _report_id_: '' } }
+    expect(response).to have_http_status 200
+
+    json = response.parsed_body
+    expect(json).to have_key('results')
+    expect(json['search_attributes']).not_to have_key('ids_filter_previous')
   end
 end

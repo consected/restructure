@@ -308,6 +308,9 @@ module Reports
         self.search_attr_values = search_attr_values.to_unsafe_h.symbolize_keys
       end
 
+      # Read the previous filtering checkbox before values are sliced to the configured search attributes
+      filter_previous_requested = search_attr_values[:_filter_previous_] == 'true'
+
       search_attributes = self.search_attributes.symbolize_keys
       ks = search_attributes.keys
       ks.each do |k|
@@ -332,10 +335,11 @@ module Reports
 
       search_attr_values[:ids_filter_previous] = nil
 
-      return unless previous_filtering.sql_requests_filtering
+      # Substitution happens later in sql_substitute_all, so check the raw SQL for the filter flags here
+      return unless previous_filtering.filter_previous_clause?
 
-      previous_filtering.requested = (search_attr_values[:_filter_previous_] == 'true')
-      search_attr_values[:ids_filter_previous] = previous_filtering.filtering_ids
+      previous_filtering.requested = filter_previous_requested
+      search_attr_values[:ids_filter_previous] = previous_filtering.ids_filter_previous_value
     end
 
     #

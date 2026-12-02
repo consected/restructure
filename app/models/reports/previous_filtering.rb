@@ -1,5 +1,11 @@
 module Reports
   class PreviousFiltering
+    # Value bound for an empty list of previous ids. It is the smallest Postgres integer, so it matches no master
+    # created by the id sequence (which starts at 1). It is not guaranteed to be unused: if a master were explicitly
+    # inserted with this id, :ids_filter_previous would return it when filtering is ticked after an empty run, so this
+    # id must not be assigned to masters.
+    NoPreviousMasterId = -2_147_483_648
+
     FilterPreviousInnerSql =
       <<~END_SQL
 
@@ -50,15 +56,32 @@ module Reports
         # Setup the search attribute values hash for subsequent use executing the SQL
       end
 
-      # If :filter_previous or :ids_filter_previous is still set in the SQL
-      # (typically no current user set when running a report as an admin, or no filtering ids found)
-      # just remove the strings so the query doesn't fail
-      sql.gsub(':filter_previous', '').gsub(':ids_filter_previous', '')
+      # If :filter_previous is still set in the SQL (typically no current user set when running a report as an admin,
+      # filtering not requested, or no filtering ids found) remove it so the query doesn't fail.
+      # :ids_filter_previous is kept, so the Runner can bind its value (NULL when not filtering)
+      sql.gsub(':filter_previous', '')
     end
 
     # Does the SQL definition specify a clause to filter a previous set of results?
+    def self.sql_uses_filter_previous?(sql)
+      sql.to_s.include?(':filter_previous') || sql.to_s.include?(':ids_filter_previous')
+    end
+
     def filter_previous_clause?
-      sql.include?(':filter_previous') || sql.include?(':ids_filter_previous')
+      self.class.sql_uses_filter_previous?(sql)
+    end
+
+    #
+    # The value bound to :ids_filter_previous. A list of the previous ids is bound as-is, for
+    # `in (:ids_filter_previous)`. An empty list is bound to a value that no master has, because `in ()` is invalid
+    # SQL and an empty list must not be bound as NULL (which the `(:ids_filter_previous) is null or ...` form treats
+    # as "not filtering").
+    # @return [Array<Integer> | nil] previous ids, or nil when filtering does not apply
+    def ids_filter_previous_value
+      return nil unless current_user && requested
+
+      ids = (filtering_ids || []).compact.map(&:to_i)
+      ids.empty? ? [NoPreviousMasterId] : ids
     end
 
     def filtering_list
