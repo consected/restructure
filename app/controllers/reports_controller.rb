@@ -561,7 +561,7 @@ class ReportsController < UserBaseController
                    when 'results_and_attributes'
                      {
                        results: @results,
-                       search_attributes: @runner.search_attr_values
+                       search_attributes: @runner.search_attr_values.except(:ids_filter_previous)
                      }
                    when 'results_only'
                      @results

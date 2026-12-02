@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+# Purpose: Tests for Report, covering report access for users and the non-blocking configuration notice for auto-run
+# reports that use the filter previous results tokens.
+
 require 'rails_helper'
 
 RSpec.describe Report, type: :model do
@@ -82,5 +85,44 @@ RSpec.describe Report, type: :model do
     expect(first_rep.item_type).to eq first_rep.item_type.downcase
 
     Report.find_by_alt_resource_name "#{first_rep.item_type}__#{first_rep.short_name}"
+  end
+
+  describe 'auto-run filter previous notice' do
+    let(:sql) { 'select id as master_id from masters :filter_previous' }
+
+    def build_report(auto:, sql:)
+      Report.new(name: "Auto notice #{SecureRandom.hex(4)}", sql:, search_attrs: '', report_type: 'regular_report', auto:)
+    end
+
+    def auto_run_notices(report)
+      Array(OptionConfigs::ExtraOptions.all_option_configs_notices(report))
+        .select { |notice| notice[:type] == :auto_run_filter_previous }
+    end
+
+    it 'warns when an auto-run report uses :filter_previous' do
+      expect(auto_run_notices(build_report(auto: true, sql:)).length).to eq 1
+    end
+
+    it 'warns when an auto-run report uses :ids_filter_previous' do
+      sql = 'select id as master_id from masters where id in (:ids_filter_previous)'
+      expect(auto_run_notices(build_report(auto: true, sql:)).length).to eq 1
+    end
+
+    it 'does not warn for a report that is not auto-run' do
+      expect(auto_run_notices(build_report(auto: false, sql:))).to be_empty
+    end
+
+    it 'does not warn for an auto-run report without the tokens' do
+      expect(auto_run_notices(build_report(auto: true, sql: 'select id as master_id from masters'))).to be_empty
+    end
+
+    it 'saves an auto-run report that uses the tokens, because the notice is only a warning' do
+      report = Report.create!(current_admin: @admin, name: "Auto saved #{SecureRandom.hex(4)}", sql:, search_attrs: '',
+                              report_type: 'regular_report', disabled: false, searchable: false, auto: true)
+
+      expect(report).to be_persisted
+      expect(OptionConfigs::ExtraOptions.all_option_configs_errors(report)).to be_nil
+      expect(auto_run_notices(report).length).to eq 1
+    end
   end
 end

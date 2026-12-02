@@ -22,6 +22,7 @@ See [Full Text Search](full_text_search.md) for a concise guide and query patter
 
 - [SQL Search Attributes](search_attributes.md)
 - [URL Search Attributes](url_search_attributes.md)
+- [Filter Previous Results](previous_filtering.md)
 - [Detailed Options](detailed_options.md)
 - [File Filtering](file_filtering.md)
 - [Select Items: Checkbox Actions](select_items_lists.md)
