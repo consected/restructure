@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Report RSpec processes whose working directory is inside the current workspace.
+# Report RSpec processes in the current workspace that use the same TEST_ENV_SET and TEST_ENV_NUMBER as this shell.
 
 usage() {
   echo "Usage: $0 [workspace-path]" >&2
@@ -34,6 +34,7 @@ while read -r pid process_command; do
   test_env_number=$(tr '\0' '\n' < "/proc/${pid}/environ" 2>/dev/null | sed -n 's/^TEST_ENV_NUMBER=//p' | head -n 1)
   test_env_set=${test_env_set:-<unset>}
   test_env_number=${test_env_number:-<unset>}
+  [[ "${test_env_set}" == "${TEST_ENV_SET:-<unset>}" && "${test_env_number}" == "${TEST_ENV_NUMBER:-<unset>}" ]] || continue
 
   if [[ ${found} -eq 0 ]]; then
     printf '%-8s %-12s %-12s %-40s %s\n' 'PID' 'TEST_ENV_SET' 'TEST_ENV_NUMBER' 'WORKING_DIRECTORY' 'COMMAND'
