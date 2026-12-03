@@ -9,11 +9,18 @@ class CspReportsController < ApplicationController
   # This must run before any authentication callbacks that trigger Warden's after_set_user hook
   # (e.g., log_access_for_current_user calling current_user).
   prepend_before_action :skip_session_tracking
-  before_action :authenticate_user_or_admin!
+  skip_before_action :check_temp_passwords
   skip_before_action :verify_authenticity_token
 
+  MAX_LOGGED_BYTES = 2_000
+
+  # The endpoint is unauthenticated, so read at most MAX_LOGGED_BYTES and remove characters
+  # that could forge log lines. Query strings are removed from URLs, since they can carry
+  # reset password tokens.
   def create
-    Rails.logger.error("CSP Violation: #{request.body.read}")
+    body = request.body.read(MAX_LOGGED_BYTES).to_s.b.force_encoding(Encoding::UTF_8).scrub
+    body = body.gsub(/[[:cntrl:]]/, ' ').gsub(%r{(https?://[^\s"?]+)\?[^\s"]*}) { Regexp.last_match(1) }
+    Rails.logger.warn("CSP Violation: #{body}")
     head :no_content
   end
 
