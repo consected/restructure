@@ -49,8 +49,7 @@ describe 'master banner date of birth across browser timezones', js: true, drive
   end
 
   def quit_browser
-    driver = Capybara.current_session.driver
-    driver.quit if driver.respond_to?(:quit)
+    Capybara.current_session.quit
   end
 
   def create_master_with_birth_date(birth_date)
