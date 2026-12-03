@@ -66,8 +66,8 @@ describe 'external id (bhs_assignments)', js: true, driver: $browser_driver do
     expand_master_record_and_tab(master_id: @master.id, tab_name: 'external ids')
     finish_page_loading
 
-    expect(page).to have_css("#external-ids-#{@master_id}")
-    c = "#bhs-assignments-#{@master_id}- .new-button-container a.btn"
+    expect(page).to have_css("#external-ids-#{@master.id}")
+    c = "#bhs-assignments-#{@master.id}- .new-button-container a.btn"
     expect(page).to have_css(c)
     b = all(c).first
     expect(b).not_to be nil
