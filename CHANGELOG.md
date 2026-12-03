@@ -14,6 +14,8 @@ Since [version 8.4.0](#840---2024-01-10) the convention is that releases made wi
 
 ## Unreleased
 
+## [10.2.1] - 2026-12-03
+
 - [Merged] release 10.1.1 back to develop
 - [Updated] CHANGELOG.md with git commits
 - [Merged] release 10.2.0 back to develop
