@@ -18,7 +18,8 @@ module CalcActions
     # @return [Array<Hash>] entries of the form { condition:, path:, path_keys:, mode:, model_class:,
     #   implied_no_masters: } where path is the dotted location and path_keys the structured location (list indexes
     #   are integers), mode is :condition or :value, and implied_no_masters is true when no_masters: {} was injected
-    #   into a perspective rather than written by the admin
+    #   into a perspective rather than written by the admin. perspective is true for a perspective
+    #   conditional_calculation
     def self.collect(configuration:, path:, model_class:)
       new(model_class:).collect(configuration, CalcActions::ConditionLinter.path_keys(path))
     end
@@ -222,7 +223,7 @@ module CalcActions
           calc = item[:conditional_calculation]
           implied = !calc[:no_masters]
           calc = calc.merge(no_masters: {}) if implied
-          add(calc, join(item_path, :conditional_calculation), :value, implied_no_masters: implied)
+          add(calc, join(item_path, :conditional_calculation), :value, implied_no_masters: implied, perspective: true)
         end
       end
     end
@@ -246,9 +247,9 @@ module CalcActions
       add(value, path, :value) if value.is_a?(Hash)
     end
 
-    def add(cond, path, mode, implied_no_masters: false)
+    def add(cond, path, mode, implied_no_masters: false, perspective: false)
       @entries << { condition: cond, path: CalcActions::ConditionLinter.dotted_path(path), path_keys: path,
-                    mode:, model_class: @model_class, implied_no_masters: }
+                    mode:, model_class: @model_class, implied_no_masters:, perspective: }
     end
 
     def join(path, key)
