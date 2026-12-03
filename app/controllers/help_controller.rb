@@ -66,12 +66,15 @@ class HelpController < ApplicationController
   #
   # Return a library name, overriding with the suggested library
   # if the user is authenticated as an admin or user.
+  # An admin who is also logged in as a user and suggests app_reference is handled as a user
+  # (see NavHandler#setup_secondary_navs).
   # If a guest (not authenticated), the suggested library if set, must be guest_reference
   # @param [Symbol | String] suggested
   # @return [String]
   def library
     suggested = params[:library]&.to_s
-    res = if current_admin
+    use_user_branch = current_user && suggested == 'app_reference'
+    res = if current_admin && !use_user_branch
             clean_path(suggested || 'admin_reference')
           elsif current_user
             @index_section = current_user.app_type&.name&.id_underscore
