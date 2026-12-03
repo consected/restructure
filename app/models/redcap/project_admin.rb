@@ -46,6 +46,8 @@ module Redcap
       stopped_manually: 'stopped manually',
       changes_detected: 'changes detected',
       request_failed: 'request failed',
+      api_password_blank: 'password is blank',
+      api_password_invalid: 'API password invalid',
       invalid_metadata: 'invalid metadata',
       records_request_job_set_up: 'records request job set up',
       retrieving_records: 'retrieving records',
@@ -429,6 +431,18 @@ module Redcap
     # Override the api_key= accessor to store an encrypted value to the database
     def api_key=(value)
       super(::Utilities::Encryption.encrypt(value))
+    end
+
+    #
+    # Problem with the stored API password, if any
+    # @return [Symbol | nil] - :api_password_blank or :api_password_invalid, nil if usable
+    def api_password_problem
+      return :api_password_blank if attributes['api_key'].blank?
+
+      api_key
+      nil
+    rescue ActiveSupport::MessageVerifier::InvalidSignature, ActiveSupport::MessageEncryptor::InvalidMessage
+      :api_password_invalid
     end
 
     #

@@ -189,7 +189,11 @@ class Redcap::ProjectAdminsController < AdminController
   end
 
   def index_params
-    %i[study name server_url dynamic_model_table transfer_mode frequency status admin_id]
+    %i[study name server_url dynamic_model_table transfer_mode admin_id]
+  end
+
+  def extra_index_columns
+    { project_admin_index_status: 'Status', project_admin_index_frequency: 'Frequency' }
   end
 
   def permitted_params
