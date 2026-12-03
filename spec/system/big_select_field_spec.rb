@@ -33,6 +33,22 @@ describe 'big-select field component', js: true, driver: $browser_driver do
   include FeatureSupport
   include DynamicModelSupport
 
+  # Close the big-select modal with its close button, then check it has closed.
+  # If it is still open, log its state and save a screenshot before failing, to show why it did not close.
+  def expect_big_select_modal_closed
+    return if page.has_no_css?('#primary-modal.fade.in', wait: 0)
+
+    within('#primary-modal') { find('button.close[data-dismiss^="modal"]').click }
+    return if page.has_no_css?('#primary-modal.fade.in', wait: 3)
+
+    puts_debug_plain('[big-select] modal still open after clicking close button', force: true)
+    puts_debug_plain("  modal class: #{all('#primary-modal', visible: :all, wait: false).first&.[](:class)}", force: true)
+    puts_debug_plain("  visible items: #{all('.big-select-item', wait: false).size}", force: true)
+    puts_debug_plain("  backdrops: #{all('.modal-backdrop', visible: :all, wait: false).size}", force: true)
+    take_screenshot('big_select_modal_not_closed', 'Big-select modal still open after clicking close button', force: true)
+    expect(page).not_to have_css('#primary-modal.fade.in', wait: 0)
+  end
+
   def set_up_feature
     SetupHelper.feature_setup
     change_setting('TwoFactorAuthDisabledForUser', true)
@@ -422,8 +438,7 @@ describe 'big-select field component', js: true, driver: $browser_driver do
       expect(page).to have_css('.big-select-item[data-bsi-key="alpha item"] .bsi--body', text: 'First item in Category A')
 
       # Close modal
-      find('body').click
-      expect(page).not_to have_css('#primary-modal.fade.in', wait: 3)
+      expect_big_select_modal_closed
 
       # Test field WITHOUT hide_key (hide_key: false)
       # Same label_attr: [name, ' >>> ', description]
@@ -443,8 +458,7 @@ describe 'big-select field component', js: true, driver: $browser_driver do
       expect(page).to have_css('.big-select-item[data-bsi-key="gamma item"] .bsi--body', text: 'gamma item >>> First item in Category B')
 
       # Close modal
-      find('body').click
-      expect(page).not_to have_css('#primary-modal.fade.in', wait: 3)
+      expect_big_select_modal_closed
     end
   end
 
@@ -533,8 +547,7 @@ describe 'big-select field component', js: true, driver: $browser_driver do
       expect(selected_item.text).to include('delta item')
 
       # Close the modal
-      find('body').click
-      expect(page).not_to have_css('#primary-modal.fade.in', wait: 3)
+      expect_big_select_modal_closed
     end
   end
 
