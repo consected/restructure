@@ -16,6 +16,7 @@
     <h3><%=@report.name%></h3>
     <%= render partial: 'reports/description_content' %>
 
+    <%= render partial: 'reports/criteria/previous_filtering_block', locals: { admin_preview: true } %>
     <div class="row report-criteria-fields">
     <% begin %>
       <%= render partial: 'reports/criteria/fields' %>
@@ -51,6 +52,7 @@ end%>
     <%= render partial: 'reports/criteria_view_css' %>
     <% if @report.returns_master_results_list %><%= render partial: 'reports/master_results_css' %><% end %>
 <% end %>
+    <%= render partial: 'reports/criteria/get_filter_previous_link', locals: { report: @report, url: preview_admin_report_path(@report.id, get_filter_previous: 'true', format: :html) } %>
   </div>
 <% 
   end 

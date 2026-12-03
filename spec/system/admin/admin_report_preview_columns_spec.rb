@@ -17,6 +17,11 @@
 #   but data rows don't have the extra <td>. This causes all column headers to be
 #   shifted by one position. This test verifies header/data column counts match
 #   even when edit_model is configured.
+#
+# Issue #1617 (admin report preview issues), additional examples:
+#   - The "show SQL" link appears above the preview results table.
+#   - The "filter previous results" checkbox appears in the preview form for a report using :filter_previous,
+#     when the logged in user has a stored previous results list (a user session is needed for filtering).
 
 require 'rails_helper'
 
@@ -25,6 +30,7 @@ describe 'admin report preview columns - Issue #1000', js: true, driver: $browse
   include MasterSupport
   include AdminActionsSetup
   include FeatureSupport
+  include ReportSupport
 
   before(:all) do
     SetupHelper.feature_setup
@@ -66,19 +72,21 @@ describe 'admin report preview columns - Issue #1000', js: true, driver: $browse
     @report&.update(disabled: true, current_admin: @admin) if @report&.persisted?
   end
 
-  it 'shows column headers matching the actual query columns in the correct order' do
-    admin_sign_in_with_2fa
-
+  # Opens the admin edit form for the report, as an admin does before running a preview
+  def open_admin_report_form(report)
     visit '/admin/reports'
     finish_page_loading
 
-    # Click the edit button for our test report
-    within "#admin-item-#{@report.id}" do
+    within "#admin-item-#{report.id}" do
       find('a.edit-entity.glyphicon-pencil').click
     end
 
-    # Wait for the edit form to load via AJAX
     expect(page).to have_css('#report_query_form', wait: 10)
+  end
+
+  it 'shows column headers matching the actual query columns in the correct order' do
+    admin_sign_in_with_2fa
+    open_admin_report_form(@report)
 
     # Click the "run" button to execute the preview
     within '#report_query_form' do
@@ -125,6 +133,118 @@ describe 'admin report preview columns - Issue #1000', js: true, driver: $browse
                                "Data cell at position #{i} has data-col-type '#{td_col_type}' " \
                                "but header has '#{header_col_types[i]}'"
       end
+    end
+  end
+
+  it 'shows the show SQL link above the preview results table - Issue #1617' do
+    admin_sign_in_with_2fa
+    open_admin_report_form(@report)
+
+    within '#report_query_form' do
+      click_button 'run'
+    end
+
+    expect(page).to have_css('#embed_results_block table.report-table', wait: 15)
+    finish_page_loading
+
+    within '#embed_results_block' do
+      expect(page).to have_link('show SQL')
+      # The link sits above the results block, not inside it
+      within('.report-results-block') { expect(page).to have_no_link('show SQL') }
+    end
+  end
+
+  it 'shows the SQL as a read-only CodeMirror block in the preview - Issue #1617' do
+    admin_sign_in_with_2fa
+    open_admin_report_form(@report)
+
+    within '#report_query_form' do
+      click_button 'run'
+    end
+
+    expect(page).to have_css('#embed_results_block table.report-table', wait: 15)
+    finish_page_loading
+
+    within('#embed_results_block') { click_link 'show SQL' }
+    expect(page).to have_css('#embed_results_block .clean-sql .CodeMirror', wait: 10)
+
+    editor = '#embed_results_block .clean-sql .CodeMirror'
+    expect(page.evaluate_script("document.querySelector('#{editor}').CodeMirror.getOption('readOnly')")).to be true
+    expect(page.evaluate_script("document.querySelector('#{editor}').CodeMirror.getValue()")).to include('player_infos')
+  end
+
+  context 'with a previous results list for the logged in user - Issue #1617' do
+    before(:all) do
+      # A user session is needed for filter previous results. The user is signed in with login_as. create_user also
+      # sets @good_email and @good_password, so the admin's values are kept for admin_sign_in_with_2fa.
+      change_setting('TwoFactorAuthDisabledForUser', true)
+      admin_email = @good_email
+      admin_password = @good_password
+      @user, = create_user
+      @good_email = admin_email
+      @good_password = admin_password
+      setup_access :view_reports, resource_type: :general, access: :read, user: @user
+      setup_access :_all_reports_, resource_type: :report, access: :read, user: @user
+
+      @source_report = create_filter_previous_report('Previous results source', 'select 1 as master_id')
+      @filter_report = create_filter_previous_report(
+        'Filter previous preview',
+        'select t.master_id from (select 1 as master_id) t :filter_previous'
+      )
+    end
+
+    after(:all) do
+      [@source_report, @filter_report].each do |report|
+        report.update(disabled: true, current_admin: @admin) if report.persisted?
+      end
+    end
+
+    before(:each) do
+      # The user run stores the previous results list for this user, then the admin signs in to preview
+      login_as(@user, scope: :user)
+      visit '/reports'
+      finish_page_loading
+      open_report_by_id(@source_report)
+      run_report_table
+
+      admin_sign_in_with_2fa
+    end
+
+    def create_filter_previous_report(name, sql)
+      Report.create!(
+        current_admin: @admin,
+        name: "#{name} #{SecureRandom.hex(4)}",
+        description: 'Test report for filter previous in admin preview',
+        sql:,
+        search_attrs: '',
+        disabled: false,
+        report_type: 'regular_report',
+        auto: false,
+        searchable: false,
+        position: nil
+      )
+    end
+
+    it 'shows the filter previous results checkbox in the admin preview form - Issue #1617' do
+      open_admin_report_form(@filter_report)
+
+      expect(page).to have_css("input[type='checkbox'][name='search_attrs[_filter_previous_]']")
+    end
+
+    it 'loads the previous results list when the filter previous checkbox is ticked in the admin preview - Issue #1617' do
+      open_admin_report_form(@filter_report)
+
+      element_for_field('_filter_previous_', is_report: true).check
+      expect(page).to have_css('#filter_on_block .well', wait: 10)
+      expect(page).to have_no_css('#filter_on_block', text: @filter_report.name)
+
+      within('#report_query_form') { click_button 'run' }
+      expect(page).to have_css('#embed_results_block table.report-table', wait: 15)
+      # The list is only shown below the checkbox, not repeated in the results
+      expect(page).to have_no_css('#embed_results_block .well')
+      # The box stays ticked after the run, and the list now includes the report that was just run
+      expect(element_for_field('_filter_previous_', is_report: true)).to be_checked
+      expect(page).to have_css('#filter_on_block .well', text: @filter_report.name, wait: 10)
     end
   end
 

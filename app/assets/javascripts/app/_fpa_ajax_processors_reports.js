@@ -107,7 +107,32 @@ _fpa.postprocessors_reports = {
   reports_form: function (block, data) {
     _fpa.report_criteria.reports_form(block, data);
   },
+  // Show the report SQL in a read-only SQL editor. It is set up as the results render, and refreshed when its
+  // collapsed section is shown, because CodeMirror cannot measure itself while hidden. Does nothing if CodeMirror is
+  // not loaded (it is only loaded for admins on the user report page).
+  setup_clean_sql: function (block) {
+    if (typeof CodeMirror === 'undefined') return;
+
+    block.find('.clean-sql').not('.clean-sql-formatted').each(function () {
+      var section = $(this);
+      var textarea = section.find('textarea.admin-clean-sql')[0];
+      if (!textarea) return;
+
+      var cm = CodeMirror.fromTextArea(textarea, {
+        mode: 'text/x-sql',
+        readOnly: true,
+        lineNumbers: true,
+        lineWrapping: true,
+        viewportMargin: Infinity
+      });
+      cm.setSize('100%', '20vh');
+      textarea.CodeMirror = cm;
+      section.on('shown.bs.collapse', function () { cm.refresh(); });
+    }).addClass('clean-sql-formatted');
+  },
+
   reports_result: function (block, data) {
+    _fpa.postprocessors_reports.setup_clean_sql(block);
     block.removeClass('use-secure-view-on-links-setup');
     _fpa.form_utils.setup_secure_view_links(block);
     if (data) {

@@ -1,0 +1,4 @@
+<%# Hidden link whose URL is used by report_criteria.js to load the previous results list into #filter_on_block %>
+<%= link_to 'get_filter_previous', local_assigns[:url] || report_path(id: report.id, get_filter_previous: 'true', format: :html),
+            id: 'get_filter_previous', remote: true,
+            data: { result_target: '#filter_on_block' }, class: 'hidden' %>
