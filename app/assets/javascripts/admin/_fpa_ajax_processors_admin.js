@@ -26,6 +26,16 @@ _fpa.postprocessors_admin = {
     }, 1000);
   },
 
+  // When the Master Records show panel has been loaded into its slot. Naming a postprocessor skips
+  // the default one, so format the block here to set up its tabs.
+  master_records_show_panel: function (block, data) {
+    _fpa.form_utils.format_block(block);
+    block.find('.master-records-show-panel__close').on('click', function () {
+      $('#master-record-show-panel').empty();
+      return false;
+    });
+  },
+
   admin_result_re_edit: function (block, data) {
     // Clear the edit form
     $('#admin-edit-').html('');
