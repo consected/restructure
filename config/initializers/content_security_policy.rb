@@ -23,8 +23,10 @@ Rails.application.configure do
     policy.report_uri '/csp-violation-report-endpoint'
   end
 
-  # Generate session nonces for permitted importmap and inline scripts
-  # Generate this based on the session id, rather than request id, to avoid breaking the cache
+  # Signed-in visitors use their session id, which keeps browser-cached pages valid.
+  # Anonymous visitors get a per-request nonce, so a stale session cookie cannot make it stable.
+  # Reading the session loads it, and Rails then commits it. This is only acceptable because
+  # controllers already load the session for these responses, so do not write to it here.
   Rails.application.config.content_security_policy_nonce_generator = lambda { |request|
     unless request
       Rails.logger.warn "No request set for content_security_policy_nonce_generator\n" \
@@ -32,7 +34,10 @@ Rails.application.configure do
 
       return ''
     end
-    request.session.id.to_s
+    session = request.session
+    signed_in = session['warden.user.user.key'].present? || session['warden.user.admin.key'].present?
+    session_id = session.id.to_s
+    signed_in && session_id.present? ? session_id : SecureRandom.base64(16)
   }
   config.content_security_policy_nonce_directives = %w[script-src script-src-elem]
 
