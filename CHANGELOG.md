@@ -14,6 +14,59 @@ Since [version 8.4.0](#840---2024-01-10) the convention is that releases made wi
 
 ## Unreleased
 
+- [Merged] release 10.1.1 back to develop
+- [Updated] CHANGELOG.md with git commits
+- [Merged] release 10.2.0 back to develop
+- [Fixed] user preferences panel not showing in user profile - fixes #1566
+- [Fixed] archived file download path lookup for nested folders - fixes #1568
+- [Updated] copilot instructions for agent clarity
+- [Fixed] master banner DoB timezone shift - fixes #1565
+- [Clarify] agent permissions for file operations
+- [Added] legacy report button and scroll characterization specs - refs #1522
+- [Added] report type, button resolver, new options, display ordering and admin UI - refs #1522
+- [Added] report type button partials, auto-submit and scroll handling - refs #1522
+- [Fixed] report options admin recovery - refs #1522
+- [Update] agent permissions and file handling instructions
+- [Clarify] assisted permission evaluator responsibilities
+- [Added] legacy report coverage specs - refs #1522
+- [Added] system spec for master banner DoB across browser timezones and locales - refs #1565
+- [Fixed] system specs failing with Chrome 158 Capybara reset - fixes #1575
+- [Added] linter notice for a table keyed under a field - fixes #1572
+- [Added] do not email status handling for notify save trigger - fixes #1559
+- [Added] associated_with latest-record field comparisons - fixes #1573
+- [Added] search selector dropdown for searchable reports - refs #1496
+- [Added] reference tables view enhancements and definition links - fixes #1567
+- [Fixed] report lookup name race - fixes #1586
+- [Update] copilot instructions to remove assisted permissions
+- [Enhance] documentation guidelines in Ruby on Rails instructions
+- [Enhance] review guidelines with comments and documentation
+- [Enhance] RSpec instructions for testing efficiency
+- [Added] reserved condition prefix config notices and Calculate fix - fixes #1582
+- [Fixed] full suite failures in condition linter and redcap data records specs
+- [Fixed] batch trigger frequency not supporting weeks - fixes #1593
+- [Fixed] missing `allowed_keys` item in spec
+- [Added] notify layout and content templates to definition details - fixes #1596
+- [Fixed] brakeman SQL injection warnings in migration generator
+- [Escaped] remaining migration generator SQL values and moved queries to constants
+- [Fixed] reserved condition prefixes matching ordinary field names - fixes #1601
+- [Changed] admin config strings to use ReStructure substitutions instead of runtime Handlebars and aligned client substitution data - resolves #1594
+- [Fixed] substitutions treating plain Hash master keys as Master records - fixes #1606
+- [Added] failure diagnostics for system specs - relates to #1608
+- [Fixed] admin user roles specs relying on app type dropdown order - fixes #1611
+- [Added] selected context to background save triggers - fixes #1498
+- [Added] :filter_previous and :ids_filter_previous report results filtering with fixes and admin docs
+- [Added] admin report preview show SQL link and filter previous checkbox - fixes #1617
+- [Show] REDCap project status and frequency as badges and hide them when transfer mode is none, with API password problems reported - fixes #1621
+- [Fixed] nav help button leading to admin reference on user pages - fixes #1620
+- [Changed] Handlebars bundle generation to survive admin saves - refs #1481
+- [Changed] template config to load lazily per definition without rebuilding the master skeleton - refs #1481
+- [Changed] item type, definition response, report and protocol caches to key on the definition cache token - refs #1574
+- [Added] guarded definition cache and reliable definition refresh verification - refs #1574
+- [Changed] migration generator to drop cached database metadata in every migrate - refs #1574
+- [Changed] stale instance variable check to log and added big-select and switch ID diagnostics - refs #1574
+- [Changed] RSpec process check to match TEST_ENV_SET and TEST_ENV_NUMBER - refs #1574
+- [Changed] external identifier spec to use the loaded master id for bhs requests - refs #1574
+
 ## [10.2.0] - 2026-11-17
 
 ### From FPHS - PR #1562 - 2026-11-17
