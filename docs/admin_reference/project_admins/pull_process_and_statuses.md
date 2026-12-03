@@ -49,6 +49,11 @@ Depending on the outcome of the pull, the final status will be set to one of the
 - **Meaning:** An unexpected exception occurred during the process (e.g. database schema mismatch, missing required attribute, or network failure).
 - **Inspection:** The **Details** panel shows a summary of the error, and a `capture records job` error entry with a backtrace appears in the **Requests** tab.
 
+### API Password Problems
+- **Status:** `password is blank` or `API password invalid`
+- **Meaning:** Shown in place of the stored status for an enabled project whose API password is not set (`password is blank`), or whose stored value cannot be decrypted (`API password invalid`). Re-enter the API password in the project admin form to clear it.
+- **Note:** Disabled projects always show their stored status.
+
 ### Unchanged Records (Cache Hit)
 - **Status:** `records unchanged since last successful pull`
 - **Meaning:** The pull was requested within the cache window (default 60 seconds) following a recent successful pull. Because the records were already retrieved and processed, the validate and store steps were skipped to optimize performance, and this status remains visible as the outcome of the pull.
