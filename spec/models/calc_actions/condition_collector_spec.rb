@@ -172,7 +172,7 @@ RSpec.describe CalcActions::ConditionCollector, type: :model do
 
     it 'flags the no_masters injected into a perspective conditional_calculation as implied' do
       expect(perspective_entries({ addresses: { city: 'portland' } })).to contain_exactly(
-        a_hash_including(mode: :value, implied_no_masters: true)
+        a_hash_including(mode: :value, implied_no_masters: true, perspective: true)
       )
     end
 
@@ -186,7 +186,7 @@ RSpec.describe CalcActions::ConditionCollector, type: :model do
       entries = collect(creatable_if: cond, save_trigger: { on_save: [{ update_this: { with: { city: value } } }] })
 
       expect(entries.length).to eq(2)
-      expect(entries).to all(include(implied_no_masters: false))
+      expect(entries).to all(include(implied_no_masters: false, perspective: false))
     end
   end
 

@@ -57,5 +57,28 @@ RSpec.describe Admin::PageLayoutsController, type: :controller do
       expect(snippets).to include('first_missing_table:', 'second_missing_table:', 'missing_linter_field: return_value')
       expect(snippets).to include('- conditional_calculation:')
     end
+
+    it 'flags a perspective based on masters, which would return master ids rather than activity log ids' do
+      masters_options = <<~YAML
+        view_options:
+          perspectives:
+            addresses:
+              - name: masters_based
+                label: Masters based
+                conditional_calculation:
+                  masters:
+                    msid: 'x'
+                    id: return_value
+                  return: return_all_results
+          default_perspective: masters_based
+      YAML
+      masters_layout = Admin::PageLayout.create!(layout_name: 'master', panel_name: 'masters-perspective-page-layout',
+                                                 panel_label: 'Masters Perspective Page Layout', options: masters_options,
+                                                 current_admin: @admin)
+
+      get :edit, params: { id: masters_layout.id }
+
+      expect(response.body).to include('a perspective conditional_calculation needs a resource')
+    end
   end
 end
