@@ -38,6 +38,8 @@ _fpa.reports = {
 
   window_scrolling: function () {
     $('html').on('wheel', function (e) {
+      // Let the previous results list scroll itself, rather than moving the page to the results
+      if ($(e.target).closest('.filter-on__list').length) return;
       if (e.originalEvent.deltaY > 0 && $('.chosen-container-active').length == 0) {
         _fpa.reports.report_position_buttons('go-to-results');
         _fpa.reports.reset_window_scrolling();

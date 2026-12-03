@@ -1,4 +1,4 @@
-    <% if @runner.previous_filtering&.filter_previous_clause? && @report_page && @runner.previous_filtering&.filtering_list%>
+    <% if @runner.previous_filtering&.filter_previous_clause? && (@report_page || local_assigns[:admin_preview]) && @runner.previous_filtering&.filtering_list%>
       <div class="row">
         <div class="form-group">
           <%

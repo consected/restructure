@@ -1,1 +1,6 @@
+<% if current_admin %>
+  <%= stylesheet_link_tag 'codemirror_sql', media: 'all' %>
+  <%= javascript_include_tag 'codemirror_sql', nonce: true %>
+<% end %>
 <%= render partial: 'show' %>
+

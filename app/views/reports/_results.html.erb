@@ -30,8 +30,7 @@
     <% unless embedded_report %>
       <div class="link-to-report"><%= link_to "", report_path(id: @report.alt_resource_name, search_attrs: search_attrs_params_hash.merge(no_run: 'true')), class: 'glyphicon glyphicon-link' if current_admin || current_user.can?(:view_reports)%></div>
     <% end %>
-    <%= render partial: 'filter_on' if @runner.previous_filtering.sql_requests_filtering %>
-    <% if current_admin && @runner.sql && !embedded_report%>
+    <% if current_admin && @runner.sql && (!embedded_report || local_assigns[:admin_preview])%>
       <p class="text-center"><a href="#<%=@outer_block_id%>-clean-sql" data-toggle="collapse" class="collapsed">show SQL</a></p>
       <div class="row">
         <div class="col-md-20 col-md-offset-2 collapse clean-sql" id="<%=@outer_block_id%>-clean-sql">

@@ -42,17 +42,32 @@ _fpa.report_criteria = class {
       // If there is a multivalue criteria field, ensure a field in the text box is added when we submit the form
       $('.multivalue-field-add').click();
 
-    }).on('ajax:complete', function () {
-      $('#search_attrs__filter_previous_').attr('checked', false);
-      $('#filter_on_block').html('');
     }).addClass('attached-complete-listener');
 
+    var show_fob = _fpa.report_criteria.setup_filter_previous();
+
+    if (!show_fob) block.find('[type="submit"].auto-run').not('.was-auto-run-clicked').addClass('was-auto-run-clicked').click();
+
+  };
+
+  // Show the previous results list when "filter previous results" is ticked, and refresh it after each run while the
+  // box stays ticked. Shared by the user report criteria and the admin report preview.
+  // Returns true if the list is requested on load, so auto-run is not triggered.
+  static setup_filter_previous() {
     var cb = $('#search_attrs__filter_previous_').not('.attached-click-listener');
-    var show_fob;
+
+    cb.closest('form').not('.attached-filter-previous-reset').on('ajax:complete', function () {
+      // The box stays ticked after a run, so show the list again for the latest results
+      if ($('#search_attrs__filter_previous_').is(':checked')) {
+        _fpa.report_criteria.load_filter_previous();
+      } else {
+        $('#filter_on_block').html('');
+      }
+    }).addClass('attached-filter-previous-reset');
+
+    var show_fob = false;
     if (cb.length === 1 && cb.is(':checked')) {
-      window.setTimeout(function () {
-        $('a#get_filter_previous').click();
-      }, 100);
+      _fpa.report_criteria.load_filter_previous();
       show_fob = true;
     }
 
@@ -60,16 +75,38 @@ _fpa.report_criteria = class {
       if (!$('#search_attrs__filter_previous_').is(':checked')) {
         $('#filter_on_block').html('');
       } else {
-        window.setTimeout(function () {
-          $('a#get_filter_previous').click();
-        }, 100);
+        _fpa.report_criteria.load_filter_previous();
       }
       return false;
     }).addClass('attached-click-listener');
 
-    if (!show_fob) block.find('[type="submit"].auto-run').not('.was-auto-run-clicked').addClass('was-auto-run-clicked').click();
+    return show_fob;
+  }
 
-  };
+  // Load the previous results list from the hidden link's URL. A plain request is used, rather than the link's remote
+  // handling, because the remote handling changes the results page scrolling state.
+  static load_filter_previous() {
+    var url = $('a#get_filter_previous').attr('href');
+    if (!url) return;
+
+    // TODO: Replace this stale response guard with a generalized solution for all AJAX requests
+    // Only the latest request may update the list, so a slow earlier response cannot overwrite a newer one
+    var request_id = _fpa.report_criteria.filter_previous_request_id = (_fpa.report_criteria.filter_previous_request_id || 0) + 1;
+    var is_latest = function () { return request_id === _fpa.report_criteria.filter_previous_request_id; };
+
+    $.get(url)
+      .done(function (html) {
+        // An empty response (for example, no previous results list) clears the list
+        if (is_latest() && $('#search_attrs__filter_previous_').is(':checked')) {
+          $('#filter_on_block').html(html || '');
+        }
+      })
+      .fail(function () {
+        if (is_latest()) {
+          $('#filter_on_block').html('<p class="text-danger">The previous results could not be loaded.</p>');
+        }
+      });
+  }
 
   static handle_search_form(forms) {
 

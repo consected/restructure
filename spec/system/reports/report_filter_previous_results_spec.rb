@@ -113,6 +113,20 @@ describe 'report filter previous results', js: true do
     expect_result_records('Explicit record', absent: [@previous_master, @other_master, @previous_master_too])
   end
 
+  it 'shows the previous results list only below the checkbox, not in the results after a run' do
+    open_target_report(@filter_previous_report)
+    toggle_filter_previous_results(true)
+    expect(page).to have_no_css('#filter_on_block', text: @filter_previous_report.name)
+    run_report_table
+
+    within('.data-results') { expect(page).to have_no_css('.well') }
+    # The search form is hidden after a run, so go back to it. The box stays ticked, and the list now includes this run
+    click_link 'back to search form'
+    finish_page_loading
+    expect(element_for_field('_filter_previous_', is_report: true)).to be_checked
+    expect(page).to have_css('#filter_on_block .well', text: @filter_previous_report.name, wait: 10)
+  end
+
   def create_report(name:, sql:)
     report = Report.create!(
       current_admin: @admin,
@@ -134,11 +148,16 @@ describe 'report filter previous results', js: true do
     open_report_by_id(report)
   end
 
-  # Ticking the checkbox loads the filter panel via AJAX, and the form resets it after each run, so set it explicitly
+  # Ticking the checkbox loads the filter panel via AJAX, so set it explicitly.
+  # The loaded panel is inserted above the run buttons and moves them, so wait for it to settle before any click.
   def toggle_filter_previous_results(value)
     element = element_for_field('_filter_previous_', is_report: true)
     scroll_into_view(element)
     value ? element.check : element.uncheck
+    return unless value
+
+    expect(page).to have_css('#filter_on_block .well', wait: 10)
+    wait_for_ui_to_settle
   end
 
   # Capybara waits for the expected content, so the results of the latest run are checked, not a previous table
