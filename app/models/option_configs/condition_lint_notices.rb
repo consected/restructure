@@ -19,7 +19,8 @@ module OptionConfigs
       found = collect_entries(object_instance).flat_map do |entry|
         linter = CalcActions::ConditionLinter.new(condition: entry[:condition], path: entry[:path_keys],
                                                   model_class: entry[:model_class], mode: entry[:mode],
-                                                  implied_no_masters: entry.fetch(:implied_no_masters, false))
+                                                  implied_no_masters: entry.fetch(:implied_no_masters, false),
+                                                  perspective: entry.fetch(:perspective, false))
         linter.lint.map { |notice| { entry:, notice: } }
       end
       unique_notices(found).map { |item| warning_notice(object_instance, item) }
