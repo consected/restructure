@@ -96,11 +96,11 @@ normal will suffice. Remember to drop and create all test databases when it come
 
 ## Check for an existing RSpec run
 
-Before starting another RSpec process, check for runs already using this workspace:
+Before starting another RSpec process, check for runs already using this workspace and database:
 
     app-scripts/check_rspec_processes.sh
 
-The command exits with status 1 and lists the PID, working directory, `TEST_ENV_SET`, and `TEST_ENV_NUMBER` when a matching process is found. Do not start another run until that process has been investigated. A status of 0 means no workspace-scoped RSpec process was found.
+The check matches processes in this workspace whose `TEST_ENV_SET` and `TEST_ENV_NUMBER` equal those of the current shell, so runs using a different `TEST_ENV_NUMBER` (a different test database) do not block it. The command exits with status 1 and lists the PID, working directory, `TEST_ENV_SET`, and `TEST_ENV_NUMBER` when a matching process is found. Do not start another run until that process has been investigated. A status of 0 means no matching RSpec process was found.
 
 `app-scripts/headless_rspec.sh` and `app-scripts/not_headless_rspec.sh` run this check automatically and exit with status 1 without starting RSpec if a process is found. Call the check manually only before direct `rspec` calls.
 

@@ -99,7 +99,8 @@ describe 'switch ID display in search results', js: true, driver: $browser_drive
     login
   end
 
-  after(:each) do
+  after(:each) do |example|
+    diagnose_switch_state if example.exception
     # Reset the app configuration to default
     reset_id_display_config
   end
@@ -114,6 +115,53 @@ describe 'switch ID display in search results', js: true, driver: $browser_drive
     set_id_display_config('master_id')
   end
 
+  # When an example fails, show the stored config, the server's view of it, and the rendered ID elements,
+  # so a missing or unapplied config can be told apart from a JavaScript toggle problem
+  def diagnose_switch_state
+    puts_debug_plain('[switch-id] example failed; ID display state follows', force: true)
+    @user.app_type.app_configurations.active.where(name: 'show ids in master result').each do |c|
+      puts_debug_plain("  db config: #{c.attributes.slice('id', 'value', 'role_name', 'user_id', 'app_type_id').inspect}", force: true)
+    end
+    puts_debug_plain("  server value_for: #{Admin::AppConfiguration.value_for(:show_ids_in_master_result, @user).inspect}", force: true)
+    %i[msid scantron_id sage_id].each do |f|
+      puts_debug_plain("  alternative_id?(#{f}): #{Master.alternative_id?(f, access_by: @user)}", force: true)
+    end
+    puts_debug_plain("  body class: #{page.evaluate_script('document.body.className')}", force: true)
+    if @switch_probe_tagged
+      probe = page.evaluate_script(<<~JS)
+        (function () {
+          var b = document.querySelector('a.switch_id[data-switch-probe]');
+          return {
+            same_button_in_dom: !!b,
+            click_events_received: window.__switchClicks,
+            jquery_click_handlers: (b && window.jQuery) ? (jQuery._data(b, 'events') || {}).click ? jQuery._data(b, 'events').click.length : 0 : null
+          };
+        })()
+      JS
+      puts_debug_plain("  switch probe: #{probe.inspect}", force: true)
+      errors = page.evaluate_script('window.__jsErrors || []')
+      click_at = page.evaluate_script('window.__switchClickAt')
+      puts_debug_plain("  JavaScript errors recorded on this page: #{errors.size} (last click at #{click_at.inspect})", force: true)
+      errors.each do |e|
+        relative = click_at ? "#{e['at'] - click_at} ms from last click" : 'no click recorded'
+        puts_debug_plain("    #{e['kind']} (#{relative}): #{e['detail']}", force: true)
+      end
+    end
+    all('.result-refs', visible: :all, wait: false).each_with_index do |refs, i|
+      puts_debug_plain("  result-refs[#{i}] class=#{refs[:class].inspect}", force: true)
+      refs.all('span.alt-id-item', visible: :all, wait: false).each do |item|
+        puts_debug_plain("    item class=#{item[:class].inspect} text=#{item.text(:all).inspect} " \
+                         "style=#{item[:style].inspect} visible=#{item.visible?}", force: true)
+      end
+      refs.all('a.switch_id', visible: :all, wait: false).each do |btn|
+        puts_debug_plain("    switch class=#{btn[:class].inspect} title=#{btn[:title].inspect}", force: true)
+      end
+    end
+    take_screenshot('switch_id_state', 'ID display state when switch example failed', force: true)
+  rescue StandardError => e
+    puts_debug_plain("[switch-id] diagnostics could not be collected: #{e.class}: #{e.message}", force: true)
+  end
+
   def search_for_master(master)
     visit "/masters/search?utf8=%E2%9C%93&nav_q_id=#{master.id}"
     finish_page_loading
@@ -122,8 +170,44 @@ describe 'switch ID display in search results', js: true, driver: $browser_drive
     expect(page).to have_css('#master_results_block .master-result', wait: 10)
   end
 
+  # Tags the switch button and counts the click events it receives, so the diagnostics can show
+  # whether a click reached the element and whether its jQuery click handler was still bound.
+  # Also records JavaScript errors on the page (once per page load) and the time of the last click,
+  # so a failure can show whether an error was raised around the click.
   def switch_id_button
-    find('.result-refs.initialized-switchable-ids a.switch_id.attached-switch-click', wait: 10)
+    button = find('.result-refs.initialized-switchable-ids a.switch_id.attached-switch-click', wait: 10)
+    page.execute_script(<<~JS, button)
+      var b = arguments[0];
+      if (!b.hasAttribute('data-switch-probe')) {
+        b.setAttribute('data-switch-probe', '1');
+        window.__switchClicks = 0;
+        window.__switchClickAt = null;
+        b.addEventListener('click', function () {
+          window.__switchClicks++;
+          window.__switchClickAt = Date.now();
+        }, true);
+      }
+      if (!window.__switchProbeInstalled) {
+        window.__switchProbeInstalled = true;
+        window.__jsErrors = [];
+        var record = function (kind, detail) {
+          window.__jsErrors.push({ at: Date.now(), kind: kind, detail: String(detail) });
+        };
+        window.addEventListener('error', function (e) {
+          record('uncaught', (e.message || '') + ' @' + e.filename + ':' + e.lineno);
+        });
+        window.addEventListener('unhandledrejection', function (e) { record('rejection', e.reason); });
+        ['error', 'warn'].forEach(function (level) {
+          var original = console[level];
+          console[level] = function () {
+            record('console.' + level, Array.prototype.slice.call(arguments).join(' '));
+            return original.apply(console, arguments);
+          };
+        });
+      }
+    JS
+    @switch_probe_tagged = true
+    button
   end
 
   describe 'with single ID (master_id only)' do
