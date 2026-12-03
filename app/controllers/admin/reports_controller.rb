@@ -26,10 +26,16 @@ class Admin::ReportsController < AdminController
     @embedded_report = true
     @force_view_as = 'table'
 
+    if params[:get_filter_previous]
+      return render(partial: 'reports/filter_on') if @runner.previous_filtering.filtering_list
+
+      return head :no_content
+    end
+
     @runner.search_attr_values = search_attrs_params_hash
     @results = @runner.run(search_attrs_params_hash, current_admin)
 
-    render partial: 'reports/results'
+    render partial: 'reports/results', locals: { admin_preview: true }
   end
 
   protected

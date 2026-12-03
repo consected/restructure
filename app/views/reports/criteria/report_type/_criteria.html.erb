@@ -37,7 +37,5 @@
                  locals: { button_resolution: } %>
     </div>
   <% end %>
-  <%= link_to 'get_filter_previous', report_path(id: @report.id, get_filter_previous: 'true', format: :html),
-              id: 'get_filter_previous', remote: true,
-              data: { result_target: '#filter_on_block' }, class: 'hidden' %>
+  <%= render partial: 'reports/criteria/get_filter_previous_link', locals: { report: @report } %>
 </div>

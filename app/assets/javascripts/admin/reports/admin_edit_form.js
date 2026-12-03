@@ -12,6 +12,8 @@ _fpa_admin.reports.admin_edit_form = class {
 
     aef.setup_auto_options_visibility()
 
+    // Previous results filtering in the criteria preview, as on the user report page
+    _fpa.report_criteria.setup_filter_previous()
     // Set up codemirror text editors
     _fpa.form_utils.setup_textarea_editor(block)
     // Run at next step to avoid UI lock ups

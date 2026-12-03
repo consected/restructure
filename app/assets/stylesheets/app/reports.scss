@@ -383,6 +383,14 @@ th.has-comment {
   font-weight: bold;
 }
 
+// Long previous results lists scroll inside the criteria, so they do not push the criteria fields off the page
+.filter-on {
+  &__list {
+    max-height: 30vh;
+    overflow-y: auto;
+  }
+}
+
 .filter-prev-report-link {
   font-weight: bold;
 }
