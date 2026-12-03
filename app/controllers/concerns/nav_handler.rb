@@ -8,12 +8,13 @@ module NavHandler
   def setup_navs
     return true if request.xhr?
 
-    admin_view = current_admin && (is_a?(AdminController) || (controller_name == 'pages' && action_name == 'index'))
+    admin_view = current_admin && (is_a?(AdminController) || controller_path.start_with?('admin/') ||
+                                   (controller_name == 'pages' && action_name == 'index'))
 
     @primary_navs = []
     @app_type_switches = nil
 
-    setup_secondary_navs
+    setup_secondary_navs(admin_view:)
 
     if current_user
       unless app_config_text(:menu_research_label) == 'none'
@@ -53,7 +54,7 @@ module NavHandler
     @navbar_ready = true
   end
 
-  def setup_secondary_navs
+  def setup_secondary_navs(admin_view:)
     @secondary_navs = []
 
     admin_sub = []
@@ -62,7 +63,9 @@ module NavHandler
     setup_admin_sub_nav(admin_sub)
     setup_user_sub_nav(user_sub)
 
-    help_url = app_config_text(:help_index_path, help_index_path(display_as: :embedded))
+    help_params = { display_as: :embedded }
+    help_params[:library] = 'app_reference' if current_user && !admin_view
+    help_url = app_config_text(:help_index_path, help_index_path(**help_params))
 
     help_extras = if help_url.index('http') == 0
                     { target: 'help-page' }

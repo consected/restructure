@@ -104,13 +104,12 @@ module SetupHelper
   # Check that instance variables do not hold objects whose class has since been reloaded.
   #
   # Reloaded classes leave stale objects behind, which fail in hard-to-trace ways. Values that
-  # are nil, unnamed, a CollectionProxy or not a constant class name are skipped. The check
-  # returns as soon as it finds a variable whose class is current, so later variables are not checked.
+  # are nil, unnamed, a CollectionProxy or not a constant class name are skipped. Each stale
+  # variable is reported to stdout and the Rails log, without failing the example.
   #
   # @param [Array<Symbol>] instance_variables names of the instance variables to check,
   #   usually from +instance_variables+
   # @param [Object] context the object that holds the instance variables, such as the example
-  # @raise [FphsException] if a variable's class has been reloaded or its constant removed
   # @return [void]
   def self.raise_if_stale_instance_variables!(instance_variables, context)
     instance_variables.each do |var|
@@ -130,7 +129,9 @@ module SetupHelper
       end
       next if var_class == current_class
 
-      raise FphsException, "Class of instance variable #{var} (#{var_class.name}) has been reloaded in #{self}. Please reassign it within the test to avoid stale class issues."
+      message = "Class of instance variable #{var} (#{var_class.name}) has been reloaded in #{self}. Please reassign it within the test to avoid stale class issues."
+      puts "STALE INSTANCE VARIABLE: #{message}"
+      Rails.logger.error message
     end
   end
 

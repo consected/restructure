@@ -109,6 +109,7 @@ bundle exec rspec spec/system/your_spec.rb:38
 
 # Clean database first
 app-scripts/clean-test-db.sh
+app-scripts/clean-test-assets-and-cache.sh
 ```
 
 ### Setup Requirements
@@ -184,7 +185,7 @@ change_setting('TwoFactorAuthDisabledForAdmin', true)
 ### Common Issues
 
 | Problem | Where to Look |
-|---------|---------------|
+| --------- | --------------- |
 | Can't find field | Quick Reference → "Unable to find field" |
 | Element not clickable | Development Guide → "Hidden Form Fields" |
 | AJAX timing issues | Development Guide → "AJAX Timing and Validation" |
