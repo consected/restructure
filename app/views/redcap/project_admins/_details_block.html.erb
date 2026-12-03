@@ -22,7 +22,8 @@
               ) %> 
     to review and update Redcap information</h4>
 <% end%>
-<p><label>record retrieval status</label> <span><%= object_instance.status %></span>&nbsp;
+<% display_status = project_admin_display_status(object_instance) %>
+<p><label>record retrieval status</label> <span class="label <%= project_admin_status_badge_class(display_status) %>"><%= display_status %></span>&nbsp;
   <% unless object_instance.persisted? %>        
   new
   <% end %>

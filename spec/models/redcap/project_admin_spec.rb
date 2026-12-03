@@ -78,6 +78,29 @@ RSpec.describe Redcap::ProjectAdmin, type: :model do
     expect(rc.attributes['api_key']).not_to eq p[:api_key]
   end
 
+  # Tests for issue #1621: a blank or undecryptable stored API password is detected
+  describe '#api_password_problem' do
+    it 'is api_password_blank when no API key is stored' do
+      rc = Redcap::ProjectAdmin.active.first
+      rc.update_columns(api_key: nil)
+
+      expect(rc.reload.api_password_problem).to eq :api_password_blank
+    end
+
+    it 'is api_password_invalid when the stored key cannot be decrypted' do
+      rc = Redcap::ProjectAdmin.active.first
+      rc.update_columns(api_key: 'not-an-encrypted-value')
+
+      expect(rc.reload.api_password_problem).to eq :api_password_invalid
+    end
+
+    it 'is nil when the stored key is usable' do
+      rc = Redcap::ProjectAdmin.active.first
+
+      expect(rc.reload.api_password_problem).to be_nil
+    end
+  end
+
   it 'empties the api_key when a record is disabled' do
     rc = Redcap::ProjectAdmin.active.first
     expect(rc.api_key).to be_present
