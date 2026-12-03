@@ -35,13 +35,6 @@ RSpec.describe Admin::AppTypeImport, type: :model do
     connection.schema_search_path = [@schema_name, *@generated_schema_names.reject { |name| name == @schema_name }, @original_search_path].join(',')
   end
 
-  # These examples make generated migrations fail on purpose. In specs, migrations run inline on the pinned
-  # connection, where a failure aborts the transaction before Rails can release its session-level migration
-  # advisory lock. Release it so later migrations on other connections are not blocked.
-  after do
-    ActiveRecord::Base.connection.execute('SELECT pg_advisory_unlock_all()')
-  end
-
   it 'imports a dynamic model view in one import when its activity log is defined later' do
     suffix = "t#{SecureRandom.hex(4)}"
     app_name = new_app_name

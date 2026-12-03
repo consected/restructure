@@ -50,7 +50,7 @@ class Admin::MigrationConnection < ActiveRecord::Base
       self.inline_migration_ran = true
       puts "Calling migrate for #{db_migration_dirname}" unless Rails.env.production?
       begin
-        call_migration_context(db_migration_dirname)
+        call_inline_migration_context(db_migration_dirname)
       ensure
         begin
           applied_versions = migration_context(db_migration_dirname).get_all_versions
@@ -98,6 +98,23 @@ class Admin::MigrationConnection < ActiveRecord::Base
       puts bt unless Rails.env.production?
     end
     raise FphsException, "#{msg}:\n#{e}\n#{bt}"
+  end
+
+  # Keep the migration transaction non-joinable so a failed migration rolls back to its savepoint
+  # before Rails releases its session-level advisory lock. Re-raise only after the surrounding savepoint
+  # commits, preserving earlier migrations from the same directory.
+  # @param [String] db_migration_dirname - relative path of the migration directory
+  # @return [Array] migration results
+  def self.call_inline_migration_context(db_migration_dirname)
+    migration_error = nil
+    result = ActiveRecord::Base.connection.transaction(requires_new: true, joinable: false) do
+      call_migration_context(db_migration_dirname)
+    rescue StandardError, ScriptError => e
+      migration_error = e
+    end
+    raise migration_error if migration_error
+
+    result
   end
 
   #
