@@ -69,6 +69,7 @@ _fpa.postprocessors = {
     if (!has_postprocessor) {
       _fpa.form_utils.format_block(block);
     }
+    _fpa.form_utils.setup_dialog_before_buttons(block);
 
     $('.format-block-on-expand')
       .not('.attached-expander-format')
