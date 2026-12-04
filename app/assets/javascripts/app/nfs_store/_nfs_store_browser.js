@@ -520,7 +520,9 @@ _nfs_store.fs_browser = function ($outer) {
 
   var $modal = $('#primary-modal');
 
-  $modal.on('click', '.container-browse-move-files-submit', function () {
+  $modal.on('submit', '.nfs-store-browse-action-form', function (e) {
+    e.preventDefault();
+  }).on('click', '.container-browse-move-files-submit', function () {
     submit_modal('move-files');
   }).on('click', '.container-browse-rename-file-submit', function () {
     submit_modal('rename-file');
