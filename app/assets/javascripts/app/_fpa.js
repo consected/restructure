@@ -1439,8 +1439,10 @@ _fpa = {
     }
     a += '</div>';
 
-    $('.flash').append(a);
+    var alert = $(a);
+    $('.flash').append(alert);
     _fpa.timed_flash_fadeout();
+    return alert;
   },
 
   timed_flash_fadeout: function () {

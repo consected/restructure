@@ -21,6 +21,7 @@
 # - Session expiry after inactivity with redirect to login
 # - Timeout warning alarm before session expires
 # - Session refresh via "Continue working" keeps session alive
+# - Session warning markup, beep asset, and Continue action are CSP-safe
 
 require 'rails_helper'
 
@@ -118,6 +119,78 @@ describe 'user session timeout', js: true, driver: $browser_driver do
     expect(find('.flash .alert-warning').text).to include('session will time out')
   end
 
+  it 'renders the session warning Continue link without inline event handlers' do
+    change_setting('UserTimeout', short_timeout)
+    login
+    finish_page_loading
+    trigger_session_warning
+
+    expect(page).to have_css('.flash .alert-warning', wait: 5)
+    expect(page).to have_css('a[href="/pages/version.json"]', text: 'Continue working')
+    expect(page).to have_no_css('a[href="/pages/version.json"][onclick]')
+    expect(page).to have_css('a.session-warning-continue', text: 'Continue working')
+  end
+
+  it 'produces no CSP violations when the session warning appears' do
+    change_setting('UserTimeout', short_timeout)
+    login
+    finish_page_loading
+    setup_browser_console_capture
+    page.execute_script("window.localStorage.removeItem('beep_last_reset')")
+
+    trigger_session_warning
+    expect(page).to have_css('.flash .alert-warning', wait: 5)
+    within('.flash .alert-warning') do
+      click_link 'Continue working'
+    end
+    page.evaluate_async_script('var done = arguments[0]; setTimeout(done, 300);')
+
+    directives = get_browser_console_logs[:csp_violations].pluck('violatedDirective')
+    expect(directives).not_to include('script-src-attr')
+    expect(directives).not_to include('media-src')
+  end
+
+  it 'serves the session warning beep as a same-origin WAV file' do
+    login
+    finish_page_loading
+
+    response = page.evaluate_async_script(<<~JS)
+      var done = arguments[0];
+      fetch('/sounds/session-warning-beep.wav')
+        .then(function(response) {
+          return response.arrayBuffer().then(function(buffer) {
+            var bytes = new Uint8Array(buffer);
+            done({
+              status: response.status,
+              header: String.fromCharCode.apply(null, bytes.slice(0, 4))
+            });
+          });
+        })
+        .catch(function(error) { done({ error: error.message }); });
+    JS
+
+    expect(response['status']).to eq(200)
+    expect(response['header']).to eq('RIFF')
+  end
+
+  it 'clears the session warning without navigating when Continue is clicked' do
+    change_setting('UserTimeout', short_timeout)
+    login
+    finish_page_loading
+    trigger_session_warning
+
+    expect(page).to have_css('.flash .alert-warning', wait: 5)
+    page_url = current_url
+    last_reset_before = page.evaluate_script("window.localStorage.getItem('session_last_reset')").to_f
+    within('.flash .alert-warning') do
+      click_link 'Continue working'
+    end
+
+    expect(page).to have_no_css('.flash .alert-warning', wait: 5)
+    expect(current_url).to eq(page_url)
+    expect(page.evaluate_script("window.localStorage.getItem('session_last_reset')").to_f).to be > last_reset_before
+  end
+
   it 'keeps the session alive when the user clicks Continue Working' do
     change_setting('UserTimeout', short_timeout)
     login
@@ -166,6 +239,18 @@ describe 'user session timeout', js: true, driver: $browser_driver do
                     "Expected login form after #{wait_time}s inactivity " \
                     "(timeout=#{server_timeout}s). Current URL: #{current_url}"
     expect(current_path).to eq('/users/sign_in')
+  end
+
+  def trigger_session_warning
+    page.execute_script(<<~JS)
+      var session = _fpa.status.session;
+      window.localStorage.setItem(
+        'session_last_reset',
+        String(Math.floor(session.time_now() - (session.default_timeout - session.alarm_time + 1)))
+      );
+      session.has_ticked = true;
+      session.count_down();
+    JS
   end
 
   after(:all) do
