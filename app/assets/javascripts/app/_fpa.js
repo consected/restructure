@@ -1189,19 +1189,28 @@ _fpa = {
             xhr.getResponseHeader('X-ReStructure-Error') === 'invalid-authenticity-token';
           if (xhr.status === 422 || is_authenticity_token_error) {
             _fpa.form_utils.set_field_errors($('.ajax-running'), j);
+            var is_refresh_fallback = false;
             if (j) {
               var msg = '<p>Could not complete action:</p>';
               msg += _fpa.format_message(j);
             } else {
               j = xhr.responseText;
               if (j) var msg = '<div>' + j + '</div>';
-              else
+              else {
                 var msg =
-                  '<p>Could not complete action. Please <a href="#" onclick="window.location.reload(); return false;">refresh the page</a> and try again.</p>';
+                  '<p>Could not complete action. Please <a href="#" class="flash-refresh-page">refresh the page</a> and try again.</p>';
+                is_refresh_fallback = true;
+              }
             }
             console.error(`xhr status - ${xhr.status} - ${msg}`)
 
-            _fpa.flash_notice(msg, 'warning');
+            var warning = _fpa.flash_notice(msg, 'warning');
+            if (is_refresh_fallback && warning) {
+              warning.find('a.flash-refresh-page').on('click', function (ev) {
+                ev.preventDefault();
+                window.location.reload();
+              });
+            }
           } else {
             if (j) {
               msg = _fpa.format_message(j);
@@ -1439,8 +1448,10 @@ _fpa = {
     }
     a += '</div>';
 
-    $('.flash').append(a);
+    var alert = $(a);
+    $('.flash').append(alert);
     _fpa.timed_flash_fadeout();
+    return alert;
   },
 
   timed_flash_fadeout: function () {
