@@ -14,17 +14,21 @@ require './db/table_generators/dynamic_models_table'
 # the AL is versioned twice and the DM once after the first (old) records are created, so the old parent and
 # old embedded record resolve to different version tokens, and the new parent and new embedded record do too.
 # The embedded DM definition changes between its versions in every feature under test:
-#   old: labels OldLabel*, caption_before all_fields, dialog_before on test1, fields test1/test2/test3,
+#   old: labels OldLabel*, caption_before all_fields, dialog_before all_fields, fields test1/test2/test3,
 #        show_if test2 <- test1 'old_trigger', test3 <- test1 'other_old'
-#   new: labels NewLabel*, caption_before all_fields, dialog_before on test1, fields test1/test2/test4,
+#   new: labels NewLabel*, caption_before all_fields, dialog_before all_fields, fields test1/test2/test4,
 #        show_if test2 <- test1 'new_trigger', test4 <- test1 'other_new'
 #
-# Only observable outcomes are asserted (rendered text, element presence, visibility after show_if),
-# so the same examples run unchanged on code before and after the Handlebars lazy-config phases.
+# Only observable outcomes are asserted (rendered text, element presence, visibility after show_if), plus, in (d),
+# the absence of inline handler attributes and script-src-attr violations, so the same examples run unchanged on code before
+# and after the Handlebars lazy-config phases.
 #   (a) NEW parent form containing a NEW embedded form
 #   (b) EDIT of an old parent (old embedded record) and of a new parent (new embedded record) on the same page
 #   (c) SHOW (read-only) of the same two records on the same page
+#   (d) a new record's long dialog-before button has no inline handler, opens its dialog, and raises no script-src-attr violation
 # Each case collects every feature assertion (aggregate_failures) so one run reports each feature separately.
+# Purpose (issue #1634): long dialog-before messages render buttons without inline click handlers,
+# and clicking a button opens its dialog while hiding its own summary container.
 describe 'Activity log embedded form uses its own definition version (issue 1481)',
          js: true, driver: $browser_driver do # rubocop:disable Style/GlobalVars
   include FeatureSupport
@@ -124,12 +128,19 @@ describe 'Activity log embedded form uses its own definition version (issue 1481
   end
 
   def setup_dialog_templates
-    { 'own_ver_1481_dialog_old' => 'Dialog message from the old embedded definition',
-      'own_ver_1481_dialog_new' => 'Dialog message from the new embedded definition' }.each do |name, text|
-      next if Admin::MessageTemplate.active.dialog_templates.find_by(name:)
-
-      Admin::MessageTemplate.create!(name:, message_type: 'dialog', template_type: 'content',
-                                     template: text, current_admin: @admin)
+    details = 'with extra details that make this text longer than one hundred characters and exercise the long-message dialog button behavior.'
+    templates = {
+      'own_ver_1481_dialog_old' => "Dialog message from the old embedded definition, #{details}",
+      'own_ver_1481_dialog_new' => "Dialog message from the new embedded definition, #{details}"
+    }
+    templates.each do |name, text|
+      template = Admin::MessageTemplate.active.dialog_templates.find_by(name:)
+      if template
+        template.update!(template: text, current_admin: @admin)
+      else
+        Admin::MessageTemplate.create!(name:, message_type: 'dialog', template_type: 'content',
+                                       template: text, current_admin: @admin)
+      end
     end
   end
 
@@ -557,6 +568,32 @@ describe 'Activity log embedded form uses its own definition version (issue 1481
       new_block = al_item_block(@new_al)
       expect(new_block).to have_text('AlWhoLabelNew', wait: OwnVerWait)
       expect_embedded_show_version(new_block, :new, 'new embedded record')
+    end
+  end
+
+  describe '(d) dialog-before button CSP behavior (issue 1634)' do
+    it 'opens the long dialog without an inline handler or script-src-attr violation' do
+      build_versioned_records
+      clear_caches_and_navigate
+      setup_browser_console_capture
+
+      form = open_new_form
+      button = form.find('.in-form-dialog-btn', text: 'New dialog button', wait: OwnVerWait)
+      dialog = form.find('.in-form-dialog', text: /longer than one hundred characters/, visible: :all)
+      button_container = button.ancestor('.dialog-btn-container')
+
+      aggregate_failures do
+        expect(form).to have_no_css('.in-form-dialog-btn[onclick]')
+
+        button.click
+        expect(form).to have_css(".in-form-dialog##{dialog[:id]}",
+                                 text: /longer than one hundred characters/, visible: true)
+        expect(button_container).not_to be_visible
+
+        page.evaluate_async_script('var done = arguments[0]; setTimeout(done, 300);')
+        violations = get_browser_console_logs[:csp_violations]
+        expect(violations.pluck('violatedDirective')).not_to include('script-src-attr')
+      end
     end
   end
 end
