@@ -65,7 +65,9 @@ module CalcActions
     # @param mode [Symbol] :condition or :value
     # @param implied_no_masters [Boolean] true when no_masters: {} was added to the top-level block by a perspective,
     #   so that its messages describe the perspective rather than refer to no_masters
-    def initialize(condition:, path:, model_class:, mode: :condition, implied_no_masters: false)
+    # @param perspective [Boolean] true when the condition is a perspective conditional_calculation, which must be
+    #   based on a resource rather than masters
+    def initialize(condition:, path:, model_class:, mode: :condition, implied_no_masters: false, perspective: false)
       raise ArgumentError, "unknown mode #{mode.inspect}" unless %i[condition value].include?(mode.to_sym)
 
       @condition = condition.is_a?(Hash) ? condition.deep_symbolize_keys : condition
@@ -73,6 +75,7 @@ module CalcActions
       @model_class = model_class
       @mode = mode.to_sym
       @implied_no_masters = implied_no_masters
+      @perspective = perspective
       @notices = []
     end
 
@@ -171,9 +174,11 @@ module CalcActions
 
     # The base table is reported at its own key, which is part of the configuration. A block without a base table
     # is reported at the block, since no_masters: {} may be implied by a perspective rather than written.
+    # masters is accepted as the base here, since the runtime makes it Master.all when it is the first join table.
+    # A perspective is not accepted with masters, since it needs the activity log or other resource ids it returns.
     def check_no_masters_base(block, path)
-      base = block.keys.find { |key| join_table?(key) }
-      return add(path, no_base_message(path)) unless base
+      base = block.keys.find { |key| join_table?(key) || key == :masters }
+      return add(path, no_base_message(path)) if base.nil? || (base == :masters && @perspective)
       return if base == :definition_resources || resource_for(base)
 
       add(join(path, base), unknown_base_message(base, implied_no_masters?(path)))
