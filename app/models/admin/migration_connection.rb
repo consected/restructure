@@ -50,7 +50,7 @@ class Admin::MigrationConnection < ActiveRecord::Base
       self.inline_migration_ran = true
       puts "Calling migrate for #{db_migration_dirname}" unless Rails.env.production?
       begin
-        call_migration_context(db_migration_dirname)
+        call_inline_migration_context(db_migration_dirname)
       ensure
         begin
           applied_versions = migration_context(db_migration_dirname).get_all_versions
@@ -76,6 +76,8 @@ class Admin::MigrationConnection < ActiveRecord::Base
 
       # Kill rather than abandon a stuck thread, so it can't keep using a connection after we report failure
       unless thread.join(Settings::MigrationTimeoutSec)
+        # Record the locks before killing the thread, while the migration is still waiting on them
+        log_timeout_diagnostics(db_migration_dirname)
         thread.kill
         thread.join(5)
         raise Timeout::Error, "Migration did not complete within #{Settings::MigrationTimeoutSec} seconds"
@@ -98,6 +100,83 @@ class Admin::MigrationConnection < ActiveRecord::Base
       puts bt unless Rails.env.production?
     end
     raise FphsException, "#{msg}:\n#{e}\n#{bt}"
+  end
+
+  # Keep the migration transaction non-joinable so a failed migration rolls back to its savepoint
+  # before Rails releases its session-level advisory lock. Re-raise only after the surrounding savepoint
+  # commits, preserving earlier migrations from the same directory.
+  # @param [String] db_migration_dirname - relative path of the migration directory
+  # @return [Array] migration results
+  def self.call_inline_migration_context(db_migration_dirname)
+    migration_error = nil
+    result = ActiveRecord::Base.connection.transaction(requires_new: true, joinable: false) do
+      call_migration_context(db_migration_dirname)
+    rescue StandardError, ScriptError => e
+      migration_error = e
+    end
+    raise migration_error if migration_error
+
+    result
+  end
+
+  # Lock waits in this database: each waiting session, the sessions blocking it, and the relation locks they hold.
+  LOCK_WAITS_SQL = <<~SQL.squish.freeze
+    SELECT waiting.pid, waiting.wait_event_type, waiting.wait_event, left(waiting.query, 200),
+           blocking.pid, CASE WHEN blocking.pid = pg_backend_pid() THEN 'caller' ELSE 'other' END,
+           blocking.state, blocking.xact_start, left(blocking.query, 200),
+           rel.relname, held.mode
+    FROM pg_stat_activity waiting
+    CROSS JOIN LATERAL unnest(pg_blocking_pids(waiting.pid)) AS blocker(pid)
+    JOIN pg_stat_activity blocking ON blocking.pid = blocker.pid
+    LEFT JOIN pg_locks wait_lock
+      ON wait_lock.pid = waiting.pid AND wait_lock.locktype = 'relation' AND NOT wait_lock.granted
+    LEFT JOIN pg_locks held
+      ON held.pid = blocking.pid AND held.locktype = 'relation' AND held.granted AND held.relation = wait_lock.relation
+    LEFT JOIN pg_class rel ON rel.oid = held.relation
+    WHERE waiting.datname = current_database()
+    ORDER BY waiting.pid, blocking.pid
+    LIMIT 100
+  SQL
+
+  #
+  # Log what a migration that timed out was waiting on. Called before the thread is killed, while it is still blocked.
+  # @param [String] db_migration_dirname - relative path of the migration directory
+  def self.log_timeout_diagnostics(db_migration_dirname)
+    database = Admin::MigrationGenerator.current_database
+    msg = "Migration timed out for path '#{db_migration_dirname}' - database #{database}:\n#{lock_diagnostics}"
+    Rails.logger.warn msg
+    warn msg unless Rails.env.production?
+  end
+
+  #
+  # Describe the locks preventing sessions in this database from proceeding. A 'caller' blocker is the connection
+  # running the migration, so the migration is waiting on its caller's open transaction.
+  # Never raises, so the timeout is still reported if the query fails.
+  # @return [String]
+  def self.lock_diagnostics
+    rows = ActiveRecord::Base.connection.select_rows(LOCK_WAITS_SQL)
+    return 'No sessions are waiting on locks' if rows.empty?
+
+    rows.map { |row| lock_diagnostic_lines(row) }.join("\n")
+  rescue StandardError => e
+    "Lock diagnostics unavailable: #{e.message}"
+  end
+
+  #
+  # Format one row of LOCK_WAITS_SQL. The caller's current query is the diagnostic query itself, so it is omitted.
+  # @param [Array] row - values selected by LOCK_WAITS_SQL
+  # @return [String]
+  def self.lock_diagnostic_lines(row)
+    waiting_pid, wait_type, wait_event, waiting_query,
+      blocking_pid, role, state, xact_start, blocking_query, relation, mode = row
+    blocker_detail = "state #{state}, transaction started #{xact_start}"
+    blocker_detail += ": #{blocking_query}" unless role == 'caller'
+    lines = [
+      "  pid #{waiting_pid} waiting on #{wait_type}/#{wait_event}: #{waiting_query}",
+      "    blocked by #{role} pid #{blocking_pid} (#{blocker_detail})"
+    ]
+    lines << "    holds #{mode} on #{relation}" if relation
+    lines.join("\n")
   end
 
   #
