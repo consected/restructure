@@ -25,4 +25,5 @@
       this: other_field_name
     field_name_to_return: return_value
   'all | any | not_all | not_any':
-    nested_table_name: {}
+    nested_table_name:
+      field_name: 'literal value'
