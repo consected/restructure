@@ -30,7 +30,7 @@ describe('NFS store browser XSS protection for Issue #1492', function () {
       '<a href="#" class="container-browse-rename-file" ' +
       'data-target-browser="#container-browser-' + containerId + '">Rename file</a>' +
       '<div class="container-browse-action-form hidden" id="container-browse-move-files-form-' + containerId + '">' +
-      '<form onsubmit="return false" class="form-formatted">' +
+      '<form class="form-formatted nfs-store-browse-action-form">' +
       '<div class="browse-move-to-folders"></div>' +
       '<div class="form-group">' +
       '<input class="container-new-folder-name form-control" name="new_folder" value="">' +
