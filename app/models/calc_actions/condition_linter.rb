@@ -176,12 +176,18 @@ module CalcActions
     # is reported at the block, since no_masters: {} may be implied by a perspective rather than written.
     # masters is accepted as the base here, since the runtime makes it Master.all when it is the first join table.
     # A perspective is not accepted with masters, since it needs the activity log or other resource ids it returns.
+    # An empty masters adds no join, so it is not a base.
     def check_no_masters_base(block, path)
-      base = block.keys.find { |key| join_table?(key) || key == :masters }
+      base = block.keys.find { |key| join_table?(key) || (key == :masters && masters_conditions?(block[key])) }
       return add(path, no_base_message(path)) if base.nil? || (base == :masters && @perspective)
       return if base == :definition_resources || resource_for(base)
 
       add(join(path, base), unknown_base_message(base, implied_no_masters?(path)))
+    end
+
+    # Matches the runtime, which ignores invalid_error_message when deciding whether a table block adds a join
+    def masters_conditions?(conditions)
+      conditions.is_a?(Hash) && conditions.except(:invalid_error_message).present?
     end
 
     # no_masters is only implied for the top-level block of a perspective, so only that block is described as implied
@@ -206,6 +212,10 @@ module CalcActions
     def lint_source(table, fields, path, ctx)
       return add(path, "'#{table}' must be a Hash of field conditions") unless fields.is_a?(Hash)
       return add(path, "'#{table}' is a reserved key and is not a record source") if table.in?(RESERVED_KEYS)
+
+      if fields.except(:invalid_error_message).empty? && join_table?(table)
+        add(path, "'#{table}' has no field conditions, so it does not limit the query - add conditions or remove it")
+      end
 
       source = source_for(table, path, ctx)
       return unless source

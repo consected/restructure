@@ -110,6 +110,12 @@ valid_if:
         city: portland
 ```
 
+A table block must contain at least one field condition to constrain the query. For
+example, `addresses: {}` does not check whether an address exists; add a field condition
+or remove the block. The unrestricted `masters: {}` scope above is the exception when
+`no_masters:` is absent. Do not use an empty `masters: {}` as the base of a
+`no_masters: {}` query.
+
 Read `masters: {}` here as *the masters table, unrestricted* — not as "the current
 record's master", which a standalone definition does not have. Written with
 `no_masters: {}` instead, only `player_contacts` would be queried, and `addresses` would
