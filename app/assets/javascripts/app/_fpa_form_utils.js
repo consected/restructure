@@ -1853,6 +1853,20 @@ _fpa.form_utils = {
     }
   },
 
+  setup_dialog_before_buttons: function (block) {
+    block
+      .find('.in-form-dialog-btn')
+      .not('.attached-dialog-before-button')
+      .on('click', function () {
+        var button_container = $(this).parents('.dialog-btn-container');
+        $('.in-form-dialog').collapse('hide');
+        $('.dialog-btn-container').show();
+        button_container.prev('.in-form-dialog').collapse('show');
+        button_container.hide();
+      })
+      .addClass('attached-dialog-before-button');
+  },
+
   setup_extra_actions: function (block) {
     block
       .find('.collapse')
@@ -2759,6 +2773,7 @@ _fpa.form_utils = {
     _fpa.form_utils.setup_bootstrap_items(block);
     _fpa.form_utils.setup_data_toggles(block);
     _fpa.form_utils.setup_extra_actions(block);
+    _fpa.form_utils.setup_dialog_before_buttons(block);
     _fpa.form_utils.setup_datepickers(block);
     _fpa.form_utils.mask_inputs(block);
     _fpa.form_utils.setup_textarea_autogrow(block);
