@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# Covers the generic conditional-action evaluator against real database records, including table-based checks,
-# latest associated-record field comparisons and selection behaviour used by app conditions.
+# Covers the generic conditional-action evaluator against real database records, including empty table rejection,
+# table-based checks, latest associated-record field comparisons and selection behaviour used by app conditions.
 require 'rails_helper'
 
 RSpec.describe 'Calculate conditional actions', type: :model do
@@ -4087,6 +4087,56 @@ RSpec.describe 'Calculate conditional actions', type: :model do
       @pc2_2 = @m2.player_contacts.create! data: '(516)123-7612 22', rec_type: 'phone', rank: 5, source: 'nflpa'
       @pc3_1 = @m3.player_contacts.create! data: '(516)123-7612 31', rec_type: 'phone', rank: 10, source: 'nflpa'
       @pc3_2 = @m3.player_contacts.create! data: '(516)123-7612 32', rec_type: 'phone', rank: 5, source: 'nflpa'
+    end
+
+    describe 'empty table blocks' do
+      it 'raises for an empty joined table' do
+        condition = { all: { addresses: {} } }
+
+        expect { ConditionalActions.new(condition, @al).calc_action_if }
+          .to raise_error(FphsException, /addresses/)
+      end
+
+      it 'raises for an empty table before using a later no_masters base' do
+        condition = { all: { no_masters: {}, addresses: {}, player_contacts: { data: @pc2_1.data } } }
+
+        expect { ConditionalActions.new(condition, @al).calc_action_if }
+          .to raise_error(FphsException, /addresses/)
+      end
+
+      it 'raises a clear error when an empty masters is the only no_masters base' do
+        expect { ConditionalActions.new({ all: { no_masters: {}, masters: {} } }, @al).calc_action_if }
+          .to raise_error(FphsException, /needs a table with conditions/)
+      end
+
+      it 'raises a clear error when masters has only invalid_error_message and is the no_masters base' do
+        condition = { all: { no_masters: {}, masters: { invalid_error_message: 'x' } } }
+
+        expect { ConditionalActions.new(condition, @al).calc_action_if }
+          .to raise_error(FphsException, /needs a table with conditions/)
+      end
+
+      it 'uses a later table as the no_masters base when masters is empty' do
+        condition = { all: { no_masters: {}, masters: {}, player_contacts: { data: @pc2_1.data } } }
+
+        expect(ConditionalActions.new(condition, @al).calc_action_if).to be true
+      end
+
+      it 'raises for a table whose only key is invalid_error_message' do
+        expect { ConditionalActions.new({ all: { addresses: { invalid_error_message: 'x' } } }, @al).calc_action_if }
+          .to raise_error(FphsException, /addresses/)
+      end
+
+      it 'raises for an empty users query source' do
+        expect { ConditionalActions.new({ all: { users: {} } }, @al).calc_action_if }
+          .to raise_error(FphsException, /users/)
+      end
+
+      it 'still queries records from any master when masters is empty and joined conditions are present' do
+        condition = { all: { masters: {}, player_contacts: { data: @pc2_1.data } } }
+
+        expect(ConditionalActions.new(condition, @al).calc_action_if).to be true
+      end
     end
 
     it 'finds a record related to a specified master record' do

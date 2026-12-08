@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Verifies that CalcActions::ConditionLinter reports problems that would otherwise only fail at runtime,
-# and that valid configurations (including those documented in the conditions reference) produce no notices.
+# including empty table blocks, and that valid configurations produce no notices.
 # Each check has valid and invalid examples, including latest-record field references. Notices are { path:, message: } warnings.
 require 'rails_helper'
 
@@ -139,6 +139,55 @@ RSpec.describe CalcActions::ConditionLinter, type: :model do
 
     it 'rejects reserved keys used as record sources' do
       expect_notice({ all: { this_references: { id: 1 } } }, mentioning: 'this_references')
+    end
+  end
+
+  describe 'empty table blocks' do
+    it 'flags an empty joined table in condition and value modes' do
+      condition = { all: { addresses: {} } }
+
+      expect_notice(condition, mentioning: 'addresses')
+      expect_notice(condition, mentioning: 'addresses', mode: :value)
+      expect(lint(condition).pluck(:message).join)
+        .to include('has no field conditions', 'add conditions or remove it')
+    end
+
+    it 'flags an empty table even when no_masters would otherwise use another table as its base' do
+      expect_notice({ all: { no_masters: {}, addresses: {}, player_contacts: { data: 'x' } } },
+                    mentioning: 'addresses', mode: :value)
+    end
+
+    it 'flags empty masters when it is the no_masters base' do
+      expect_notice({ all: { no_masters: {}, masters: {} } }, mentioning: 'needs a table', mode: :value)
+    end
+
+    it 'flags masters with only invalid_error_message when it is the no_masters base' do
+      expect_notice({ all: { no_masters: {}, masters: { invalid_error_message: 'x' } } },
+                    mentioning: 'needs a table', mode: :value)
+    end
+
+    it 'keeps empty masters clean when another table is the no_masters base' do
+      expect_clean({ all: { no_masters: {}, masters: {}, addresses: { city: 'portland' } } })
+    end
+
+    it 'flags a table whose only key is invalid_error_message' do
+      expect_notice({ all: { addresses: { invalid_error_message: 'x' } } }, mentioning: 'addresses')
+    end
+
+    it 'keeps an unrestricted masters scope clean when no_masters is absent' do
+      expect_clean({ all: { masters: {} } })
+    end
+
+    it 'keeps masters and non-empty joined tables clean' do
+      expect_clean({ all: { masters: {}, addresses: { city: 'portland' } } })
+    end
+
+    it 'flags an empty users table because it is a query source' do
+      expect_notice({ all: { users: {} } }, mentioning: 'users')
+    end
+
+    it 'leaves empty non-join sources alone' do
+      expect_clean({ all: { this: {}, user: {} } })
     end
   end
 
@@ -493,7 +542,7 @@ RSpec.describe CalcActions::ConditionLinter, type: :model do
 
     it 'rejects an ids_referencing from block that does not return all results' do
       from = { addresses: { city: 'x' } }
-      expect_notice({ all: { addresses: { id: { ids_referencing: { target: { addresses: {} }, from: } } } } },
+      expect_notice({ all: { addresses: { id: { ids_referencing: { target: { addresses: { city: 'x' } }, from: } } } } },
                     mentioning: 'return_all_results')
     end
   end
