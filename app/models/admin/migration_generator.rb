@@ -492,7 +492,7 @@ class Admin::MigrationGenerator
   def self.migrate(dirname = nil, do_migration: nil, table_names: [])
     msg = "Running migration from #{dirname}"
     Rails.logger.warn msg
-    ExceptionExtensions.puts_or_tmp_log msg unless Rails.env.production?
+    ExceptionExtensions.puts_or_tmp_log msg
 
     Admin::MigrationConnection.migrate(dirname, do_migration:)
     tables_and_views_reset!
@@ -859,7 +859,7 @@ class Admin::MigrationGenerator
     if Admin::AppTypeImport.prevent_migrations?
       msg = 'Migrations prevented by Admin::AppTypeImport - skipping migration'
       Rails.logger.warn msg
-      ExceptionExtensions.puts_or_tmp_log msg unless Rails.env.production?
+      ExceptionExtensions.puts_or_tmp_log msg
       return
     end
 
@@ -867,7 +867,7 @@ class Admin::MigrationGenerator
       msg = "Migrations not allowed or targeting (#{db_migration_schema}) default schema " \
             "(#{DefaultMigrationSchema}) - skipping migration"
       Rails.logger.warn msg
-      ExceptionExtensions.puts_or_tmp_log msg unless Rails.env.production?
+      ExceptionExtensions.puts_or_tmp_log msg
       return
     end
 
