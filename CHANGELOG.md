@@ -14,6 +14,13 @@ Since [version 8.4.0](#840---2024-01-10) the convention is that releases made wi
 
 ## Unreleased
 
+- [Fixed] CSP nonce for anonymous visitors and accepted anonymous CSP reports - fixes #1609
+- [Merged] release 10.2.1 back to develop
+- [Fixed] no_masters notice when masters is the base table - fixes #1629
+- [Added] linting and a runtime error for empty condition table blocks - fixes #1639
+- [Fixed] production migration aborted by unwritable tmp debug log - fixes #1646
+- [Added] help sidebar extensions - fixes #1649
+
 ## [10.2.1] - 2026-12-03
 
 - [Merged] release 10.1.1 back to develop
