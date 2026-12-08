@@ -47,6 +47,11 @@
   template_version_token ||= def_version || Dynamic::TemplateVersionTokens.resource_token(def_record)
   template_version_token = template_version_token.to_i
   vdef_version = "v#{template_version_token}"
+  definition_versioned = def_record.respond_to?(:uses_current_definition_version?) &&
+                         !def_record.uses_current_definition_version?
+  definition_version = template_version_token if definition_versioned
+  definition_version_updated_at = (def_record.updated_at || def_record.created_at)&.iso8601(6) if def_record
+  definition_version_current = !historical_version
   # The monotonic order of live states, which v0 promotion compares (the token is only an identity)
   live_order_js = (historical_version ? nil : Dynamic::TemplateVersionTokens.live_order(def_record)) || 'null'
 
@@ -354,6 +359,11 @@
     custom_activity_log: '<%=custom_activity_log%>',
     works_with_rec_types: '<%=works_with_rec_types%>',
     model_data_type: '<%=model_data_type%>',
+    show_definition_version: <%= %i[dynamic_model external_identifier activity_log].include?(model_data_type&.to_sym) %>,
+    definition_version: <%= definition_version || 'null' %>,
+    definition_version_updated_at: <%= definition_version_updated_at.to_json.html_safe %>,
+    definition_version_current: <%= definition_version_current %>,
+    definition_versioned: <%= definition_versioned %>,
     item_blocks: <%=formatted_item_blocks.to_json.html_safe%>,
     extra_class: _fpa.substitution.compile_config_string('<%=extra_class%>'),
     template_class: '<%= template_class %>',

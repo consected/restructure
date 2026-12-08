@@ -182,7 +182,16 @@
 
     {{#unless exclude_metadata }}
       {{#with result_data}}
-      <li class="list-group-item record-meta">{{> update_metadata show_created_at=../show_created_at }}</li>
+      <li class="list-group-item record-meta">
+        {{> update_metadata
+          show_created_at=../show_created_at
+          show_definition_version=../show_definition_version
+          definition_version=../definition_version
+          definition_version_updated_at=../definition_version_updated_at
+          definition_version_current=../definition_version_current
+          definition_versioned=../definition_versioned
+        }}
+      </li>
       {{/with}}
     {{/unless}}
   </ul>
