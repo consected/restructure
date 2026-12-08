@@ -76,7 +76,7 @@ module Dynamic
         unless @allow_migrations
           msg = "Migrations not allowed for '#{schema_name}' (table name: #{table_name})"
           Rails.logger.warn msg
-          ExceptionExtensions.puts_or_tmp_log msg unless Rails.env.production?
+          ExceptionExtensions.puts_or_tmp_log msg
         end
         return @allow_migrations
       end
@@ -86,7 +86,7 @@ module Dynamic
       unless @allow_migrations
         msg = "Migrations not allowed #{'(test environment)' if env_test} #{self} for schema '#{schema_name}' (table name: #{table_name}) - Allow based on setting: '#{setting}' && *not* configuration prevent_migrations: '#{!prevent_migrations}'"
         Rails.logger.warn msg
-        ExceptionExtensions.puts_or_tmp_log msg unless Rails.env.production?
+        ExceptionExtensions.puts_or_tmp_log msg
         ExceptionExtensions.puts_or_tmp_log ExceptionExtensions.short_string_backtrace(caller) if Rails.env.test?
       end
 

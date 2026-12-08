@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# Verify inline migration tracking and migration worker cleanup after failures and timeouts.
+# Verify inline migration tracking, migration worker cleanup after failures and timeouts, and that
+# migrations run in production without touching the tmp debug log (which is not writable there).
 require 'rails_helper'
 
 RSpec.describe Admin::MigrationConnection, type: :model do
@@ -166,6 +167,30 @@ RSpec.describe Admin::MigrationConnection, type: :model do
     ensure
       FileUtils.rm_f(failed_file) if failed_file
       FileUtils.remove_entry(migration_directory) if migration_directory && File.exist?(migration_directory)
+    end
+  end
+
+  describe '.call_migration_context' do
+    let(:migration_context) { double(migrate: true) }
+
+    before do
+      allow(described_class).to receive(:migration_context).and_return(migration_context)
+    end
+
+    it 'runs migrations in production without writing to the tmp debug log' do
+      allow(Rails).to receive(:env).and_return(ActiveSupport::StringInquirer.new('production'))
+      expect(File).not_to receive(:write)
+
+      expect(described_class.call_migration_context('test_migrations')).to be(true)
+      expect(migration_context).to have_received(:migrate)
+    end
+
+    it 'reports migration progress to the debug log helper outside production' do
+      expect(ExceptionExtensions).to receive(:puts_or_tmp_log).with('Entering connection pool')
+      expect(ExceptionExtensions).to receive(:puts_or_tmp_log).with(/Migration context/)
+
+      described_class.call_migration_context('test_migrations')
+      expect(migration_context).to have_received(:migrate)
     end
   end
 end
