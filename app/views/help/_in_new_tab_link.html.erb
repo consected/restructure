@@ -2,10 +2,15 @@
   begin
     if display_embedded?
   %>&nbsp;<%
-      new_tab_params = { library: library, section: section, subsection: subsection }
-      new_tab_params[:back_path] = params[:back_path] if params[:back_path].present?
+      new_tab_path = if request.path.start_with?('/content/')
+                       request.path
+                     else
+                       new_tab_params = { library: library, section: section, subsection: subsection }
+                       new_tab_params[:back_path] = params[:back_path] if params[:back_path].present?
+                       help_page_path(new_tab_params)
+                     end
     %>
-    <%= link_to help_page_path(new_tab_params) + '#open-in-new-tab',
+    <%= link_to new_tab_path + '#open-in-new-tab',
           title: 'open in new tab',
           class: 'help-open-in-new-tab' do %><% end %>
   <% end %>

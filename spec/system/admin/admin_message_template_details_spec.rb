@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Message Template admin Details tab: configuration summary.
+# Message Template admin Details tab: configuration summary and UI template rendering guidance.
 #
 # Verifies the Details tab (added alongside the Versions tab for GitHub Issue
 # #1346) presents a useful summary of what a message template configures,
@@ -8,7 +8,8 @@
 # docs/admin_reference/message_templates/0_introduction.md: message
 # notifications (layout/content), user account notifications, dialog
 # templates, public/private info pages, UI templates, and HTML markup
-# snippets.
+# snippets. Plain UI templates explicitly document that HTML is preserved for
+# insertion into UI blocks.
 
 require 'rails_helper'
 
@@ -174,6 +175,7 @@ describe 'admin message template details tab', js: true, driver: $browser_driver
     within '#def-details-block' do
       expect(page).to have_content('UI Template')
       expect(page).to have_content('ui first login')
+      expect(page).to have_content('HTML markup is supported')
     end
   end
 

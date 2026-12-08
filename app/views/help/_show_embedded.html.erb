@@ -4,8 +4,14 @@
       <%= render partial: 'help/home_link' %>
       <%= render partial: 'help/in_new_tab_link' %>
     </div>
+    <div class="template-block--embedded-below-header">
+      <%= template_block 'ui sidebar below header' %>
+    </div>
     <div class="help-embedded-content">
       <%= @view_doc %>            
+    </div>
+    <div class="template-block--embedded-above-footer">
+      <%= template_block 'ui sidebar above footer' %>
     </div>
     <%= render partial: 'help/footer' %>
   </div>
