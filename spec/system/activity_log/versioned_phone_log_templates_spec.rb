@@ -10,6 +10,7 @@ require 'rails_helper'
 #   2) update the phone log definition,
 #   3) reload UI and open phone log panel again.
 # - Verify historical phone log records continue to render after the definition update.
+# - Verify issue #1645 displays definition metadata and only marks the latest version as current.
 #
 # This complements Jasmine coverage in _fpa_prepare_template_configs_spec.js
 # by validating end-to-end behavior through the browser.
@@ -162,8 +163,14 @@ describe 'Versioned phone log templates', driver: $browser_driver do
 
     saved_log = ActivityLog::PlayerContactPhone.order(:id).last
     expect(saved_log).not_to be_nil
+    current_version = saved_log.current_definition.template_version_token
+    expect_log_definition_version record_id: saved_log.id,
+                                  version: current_version,
+                                  current: true
 
     update_phone_log_definition!
+    historical_saved_log = ActivityLog::PlayerContactPhone.find(saved_log.id)
+    expect(historical_saved_log.def_version).to be_present
 
     visit '/'
     finish_form_formatting
@@ -174,5 +181,17 @@ describe 'Versioned phone log templates', driver: $browser_driver do
     # If historical template config resolution fails, this panel does not render
     # correctly after the definition update.
     expect(page).to have_loaded_phone_log
+    expect_log_definition_version record_id: saved_log.id,
+                                  version: historical_saved_log.def_version,
+                                  current: false
+
+    change_setting('DisableVDef', true)
+    Rails.cache.clear
+    visit '/'
+    finish_form_formatting
+    open_target_contact_record
+    show_top_ranked_phone_log
+    expect_log_definition_version record_id: saved_log.id, version: nil, current: true
+    change_setting('DisableVDef', false)
   end
 end

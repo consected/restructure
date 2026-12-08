@@ -9,6 +9,10 @@
 #     carries state alone
 # Previously the partials inferred state-only for every live definition, which silently stripped
 # the templates from the admin sample forms.
+#
+# Issue #1645 additionally requires the emitted state to carry the definition version metadata
+# already resolved while rendering the configuration, so the result metadata popover can show the
+# historical version, its configuration timestamp, and whether it is current without another lookup.
 
 require 'rails_helper'
 
@@ -65,6 +69,26 @@ RSpec.describe 'common_search_results_template_item partials', type: :view do
         "_fpa.state.template_config.#{state_name}.v#{definition.current_def_version}, #{live_order})"
       )
     end
+
+    it 'emits resolved metadata for the current definition version' do
+      render partial: partial_path, locals: { def_record: definition, option_type_config: option_config }
+
+      expect(rendered).to include("definition_version: #{definition.current_def_version},")
+      expect(rendered).to include("definition_version_updated_at: \"#{definition.updated_at.iso8601(6)}\",")
+      expect(rendered).to include('definition_version_current: true,')
+      expect(rendered).to include('definition_versioned: true')
+      expect(rendered).to include('show_definition_version: true')
+    end
+
+    it 'does not emit a numeric version for an unversioned definition' do
+      allow(definition).to receive(:uses_current_definition_version?).and_return(true)
+
+      render partial: partial_path, locals: { def_record: definition, option_type_config: option_config }
+
+      expect(rendered).to include('definition_version: null,')
+      expect(rendered).to include('definition_version_current: true,')
+      expect(rendered).to include('definition_versioned: false')
+    end
   end
 
   describe 'dynamic_models' do
@@ -88,5 +112,34 @@ RSpec.describe 'common_search_results_template_item partials', type: :view do
     let(:state_name) { "#{definition.full_item_type_name}_#{option_config.name}".underscore }
 
     it_behaves_like 'a template item partial'
+  end
+
+  describe 'external_identifiers' do
+    let(:partial_path) { 'external_identifiers/common_search_results_template_item' }
+    let(:definition) { ExternalIdentifier.active.find_by!(name: 'scantrons') }
+    let(:option_config) { definition.option_configs.first }
+    let(:state_name) { "#{definition.item_type_name}_#{option_config.name}".underscore }
+
+    before do
+      setup_access definition.resource_name, user: @user
+    end
+
+    it_behaves_like 'a template item partial'
+  end
+
+  describe 'result metadata partial' do
+    it 'renders a definition version popover for versioned dynamic UI records' do
+      render partial: 'common_templates/common_parts'
+
+      metadata_source = File.read(
+        view.send(:handlebars_temp_dir, is_partial: true).join('update_metadata.handlebars')
+      )
+      expect(metadata_source).to include('meta-definition-version')
+      expect(metadata_source).to include('glyphicon glyphicon-tags')
+      expect(metadata_source).to include('data-content="form version:')
+      expect(metadata_source).to include('{{#if definition_version_current}} (current){{/if}}')
+      expect(metadata_source).to include('{{date_time definition_version_updated_at}}')
+      expect { view.compile_handlebars_templates }.not_to raise_error
+    end
   end
 end
