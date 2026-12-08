@@ -859,6 +859,12 @@ module CalcActions
           @non_query_conditions.top_level_error = top_level_error
           @non_query_conditions.top_level_error_above = top_level_error_above
         else
+          if empty_join_table_block?(join_table_name, t_conds)
+            raise FphsException,
+                  "'#{join_table_name}' has no field conditions, so it does not limit the query - " \
+                  'add conditions or remove it'
+          end
+
           t_conds = resolve_tracker_history_names(table_name, t_conds)
           @non_query_conditions.table = table_name
           t_conds.each do |field_name, val|
@@ -903,6 +909,13 @@ module CalcActions
       setup_base_query
     end
 
+    # An empty masters: {} adds no join, so it is ignored. When it is the no_masters base, setup_no_masters reports it.
+    def empty_join_table_block?(table_name, conditions)
+      return false unless conditions.is_a?(Hash) && conditions.except(:invalid_error_message).empty?
+
+      !(table_name.in?(%i[no_masters masters]) || non_join_table_name?(table_name))
+    end
+
     # tracker_history conditions may name protocols, sub processes and protocol events, rather than give their ids
     def resolve_tracker_history_names(table_name, t_conds)
       return t_conds unless table_name.in?(TrackerHistoryNames::TABLES) && t_conds.is_a?(Hash)
@@ -919,6 +932,8 @@ module CalcActions
       # Use the first specified table as the base, not joining on masters table
       @join_tables.delete_if { |a| a == :no_masters }
       rn = @join_tables.first
+      raise FphsException, 'no_masters: {} needs a table with conditions to act as the base of the query' if rn.nil?
+
       # Config authors typically write the real table name here (matching every other join
       # condition), but a resource's registered resource_name may differ from its table_name
       # (e.g. tracker_history is deliberately singular) - fall back to a table_name match
