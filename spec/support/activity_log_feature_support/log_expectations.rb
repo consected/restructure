@@ -5,6 +5,7 @@ module LogExpectations
   ActivityLogListBlockCss = '.activity-log--player-contact-phones-block .activity-log-list'
   LoggedPhoneCallCss = "#{ActivityLogListBlockCss} .activity-log--player-contact-phone-primary-item"
   PhoneNumberInItemCss = '.activity-log--player-contact-phone-primary-data strong'
+  DefinitionVersionMetadataCss = '.meta-definition-version'.freeze
 
   def expect_phone_log_to_highlight_selected_phone_number
     expect_phone_log_to_be_visible
@@ -48,6 +49,22 @@ module LogExpectations
       values.each do |k, v|
         expect(page).to have_css(log_field_css(k), text: Regexp.new("\\A#{Regexp.escape(v)}\\z", Regexp::IGNORECASE), wait: 10)
       end
+    end
+  end
+
+  # version nil means an unversioned configuration, which shows only "form version: (current)"
+  def expect_log_definition_version(record_id:, version:, current:)
+    finish_form_formatting
+
+    item_css = "#{LogItemsCss} ul[data-item-id='#{record_id}']"
+    expect(page).to have_css(item_css, wait: 10)
+    version_icon = find("#{item_css} #{DefinitionVersionMetadataCss}", visible: :all)
+
+    expect(version_icon[:'data-content']).to include(version ? "form version: #{version}" : 'form version: (current)')
+    if current
+      expect(version_icon[:'data-content']).to end_with('(current)')
+    else
+      expect(version_icon[:'data-content']).not_to include('(current)')
     end
   end
 
