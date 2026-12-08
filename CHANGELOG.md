@@ -14,6 +14,8 @@ Since [version 8.4.0](#840---2024-01-10) the convention is that releases made wi
 
 ## Unreleased
 
+## [10.2.2] - 2026-12-08
+
 - [Fixed] CSP nonce for anonymous visitors and accepted anonymous CSP reports - fixes #1609
 - [Merged] release 10.2.1 back to develop
 - [Fixed] no_masters notice when masters is the base table - fixes #1629
