@@ -100,13 +100,15 @@ class Admin::MessageTemplate < ActiveRecord::Base
   #                                              If a method name has been provided (Symbol), call that method to check
   #                                              if the content template should convert markdown to html.
   #                                              Otherwise use the provided value (Truthy | Falsey)
+  # @param [Array<String>|nil] allow_elements - normally dangerous elements to allow;
+  #                                            defaults to `iframe` for `ui ` template names
   # @param [String] category- optionally request content from the stated category
   # @param [String] message_type - optionally request content of the stated type
   # @return [String] resulting text
   def self.generate_content(content_template_name: nil, content_template_text: nil,
                             data: {}, ignore_missing: false, no_substitutions: false,
                             allow_missing_template: false, markdown_to_html: false,
-                            check_xss: true, category: nil, message_type: nil)
+                            check_xss: true, allow_elements: nil, category: nil, message_type: nil)
     if content_template_name
       # Lookup the template based on its name
       cond = { name: content_template_name }
@@ -120,6 +122,7 @@ class Admin::MessageTemplate < ActiveRecord::Base
 
       # The raw text is the #template definition
       content_template_text = content_template.template
+      allow_elements = %w[iframe] if allow_elements.nil? && content_template.name.to_s.start_with?('ui ')
     elsif !content_template_text
       raise FphsException, 'Either a content_template_name or content_template_text must be specified'
     end
@@ -138,7 +141,7 @@ class Admin::MessageTemplate < ActiveRecord::Base
     text = Formatter::Substitution.text_to_html(text) if res_md
     text = Formatter::Substitution.substitute text, data: data, ignore_missing: ignore_missing unless no_substitutions
 
-    check_for_dangerous_tags!(text) if check_xss
+    check_for_dangerous_tags!(text, allow_elements:) if check_xss
 
     text
   end
@@ -154,17 +157,20 @@ class Admin::MessageTemplate < ActiveRecord::Base
   # is protected from stored XSS introduced via admin-authored templates or
   # substituted data values.
   # @param [String] text the final generated content
+  # @param [Array<String>|nil] allow_elements normally dangerous elements to allow
   # @raise [FphsException] if a dangerous tag or attribute is present
-  def self.check_for_dangerous_tags!(text)
+  def self.check_for_dangerous_tags!(text, allow_elements: nil)
     return unless text.is_a?(String)
 
     fragment = parse_html_document(text)
+    allowed_elements = Array(allow_elements).map { |element| element.to_s.downcase }.uniq
+    dangerous_elements = DangerousHtmlElements - allowed_elements
 
-    raise_dangerous_html_error! if fragment.css(DangerousHtmlElements.join(', ')).any?
+    raise_dangerous_html_error! if dangerous_elements.any? && fragment.css(dangerous_elements.join(', ')).any?
 
     fragment.traverse do |node|
       next unless node.element?
-      next unless dangerous_html_attributes?(node)
+      next unless dangerous_html_attributes?(node, allowed_elements:)
 
       raise_dangerous_html_error!
     end
@@ -174,11 +180,11 @@ class Admin::MessageTemplate < ActiveRecord::Base
     Nokogiri::HTML.parse(text)
   end
 
-  def self.dangerous_html_attributes?(node)
+  def self.dangerous_html_attributes?(node, allowed_elements:)
     return true if dangerous_meta_http_equiv?(node)
 
     node.attribute_nodes.any? do |attribute|
-      dangerous_html_attribute?(attribute)
+      dangerous_html_attribute?(attribute, node:, allowed_elements:)
     end
   end
 
@@ -192,16 +198,27 @@ class Admin::MessageTemplate < ActiveRecord::Base
     content.match?(/(?:\A|;)url=[^;]+/i)
   end
 
-  def self.dangerous_html_attribute?(attribute)
+  def self.dangerous_html_attribute?(attribute, node:, allowed_elements:)
     attr_name = attribute.name.to_s.downcase
 
     return true if attr_name.start_with?('on')
+    return !safe_iframe_srcdoc?(node) if attr_name == 'srcdoc' && allowed_elements.include?('iframe')
     return true if attr_name == 'srcdoc'
 
     attr_value = normalized_html_attribute_value(attribute.value)
     return false if attr_value.blank?
 
     DangerousHtmlUrlAttributes.include?(attr_name) && attr_value.match?(/\A(?:javascript|vbscript):/i)
+  end
+
+  def self.safe_iframe_srcdoc?(node)
+    return false unless node.name.casecmp('iframe').zero?
+
+    sandbox = node.attribute('sandbox')
+    return false unless sandbox
+
+    sandbox_tokens = sandbox.value.to_s.downcase.split
+    !(sandbox_tokens.include?('allow-scripts') && sandbox_tokens.include?('allow-same-origin'))
   end
 
   def self.normalized_html_attribute_value(value)

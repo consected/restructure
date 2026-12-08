@@ -2,7 +2,8 @@
 
 require 'rails_helper'
 
-# Covers message template rendering, substitutions, and stored XSS protection for generated HTML.
+# Covers message template rendering, substitutions, stored XSS protection, and raw HTML in
+# plain UI templates used to add markup to the help sidebar.
 
 RSpec.describe Admin::MessageTemplate, type: :model do
   include MasterSupport
@@ -203,6 +204,67 @@ RSpec.describe Admin::MessageTemplate, type: :model do
     expect(res).to eq expected_text
   end
 
+  it 'preserves safe HTML in a plain UI sidebar template' do
+    html = '<aside class="sidebar-callout"><strong>Useful information</strong></aside>'
+    Admin::MessageTemplate.create!(
+      name: 'ui sidebar below header',
+      category: 'ui',
+      message_type: :plain,
+      template_type: :content,
+      template: html,
+      current_admin: @admin
+    )
+
+    rendered = Admin::MessageTemplate.generate_content(
+      content_template_name: 'ui sidebar below header',
+      category: 'ui',
+      message_type: :plain,
+      markdown_to_html: true
+    )
+
+    expect(rendered).to eq(html)
+  end
+
+  it 'converts plain text in a plain UI sidebar template to HTML' do
+    Admin::MessageTemplate.create!(
+      name: 'ui sidebar above footer',
+      category: 'ui',
+      message_type: :plain,
+      template_type: :content,
+      template: 'Useful **information**',
+      current_admin: @admin
+    )
+
+    rendered = Admin::MessageTemplate.generate_content(
+      content_template_name: 'ui sidebar above footer',
+      category: 'ui',
+      message_type: :plain,
+      markdown_to_html: true
+    )
+
+    expect(rendered).to eq('<p>Useful <strong>information</strong></p>')
+  end
+
+  it 'converts markdown in a dialog UI sidebar template to HTML' do
+    Admin::MessageTemplate.create!(
+      name: 'ui sidebar dialog content',
+      category: 'ui',
+      message_type: :dialog,
+      template_type: :content,
+      template: '## Useful information',
+      current_admin: @admin
+    )
+
+    rendered = Admin::MessageTemplate.generate_content(
+      content_template_name: 'ui sidebar dialog content',
+      category: 'ui',
+      message_type: :dialog,
+      markdown_to_html: true
+    )
+
+    expect(rendered).to eq('<h2 id="useful-information">Useful information</h2>')
+  end
+
   it 'embeds reports' do
     create_reports
     rn = @report1.alt_resource_name
@@ -369,6 +431,45 @@ RSpec.describe Admin::MessageTemplate, type: :model do
                         data: { payload: '<img src="x" onerror="alert(1)">' },
                         markdown_to_html: false
       end.to raise_error(FphsException, /disallowed tag or attribute/)
+    end
+
+    it 'allows sandboxed srcdoc in UI template iframes' do
+      template = <<~HTML
+        <iframe
+          sandbox="allow-scripts"
+          srcdoc="<h1>Hello!</h1><script>window.sidebarLoaded = true</script>"
+          src="fallback.html">
+        </iframe>
+      HTML
+      Admin::MessageTemplate.create!(
+        name: 'ui embedded srcdoc',
+        message_type: :plain,
+        template_type: :content,
+        template:,
+        current_admin: @admin
+      )
+
+      rendered = Admin::MessageTemplate.generate_content(content_template_name: 'ui embedded srcdoc')
+
+      expect(rendered).to eq(template)
+    end
+
+    it 'rejects unsandboxed or origin-enabled srcdoc in UI template iframes' do
+      unsafe_iframes = [
+        '<iframe srcdoc="<p>Unrestricted</p>"></iframe>',
+        '<iframe sandbox="allow-scripts allow-same-origin" srcdoc="<script>alert(1)</script>"></iframe>',
+        '<iframe sandbox src="https://example.test/embed" onload="alert(1)"></iframe>',
+        '<iframe sandbox src="javascript:alert(1)"></iframe>'
+      ]
+
+      unsafe_iframes.each do |iframe|
+        expect do
+          Admin::MessageTemplate.generate_content(
+            content_template_text: iframe,
+            allow_elements: %w[iframe]
+          )
+        end.to raise_error(FphsException, /disallowed tag or attribute/)
+      end
     end
 
     it 'allows safe HTML and markdown content' do
