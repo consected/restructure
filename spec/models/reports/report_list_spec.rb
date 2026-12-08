@@ -7,7 +7,7 @@ require './db/table_generators/dynamic_models_table'
 #
 # Verifies the full lifecycle of a report list, covering:
 # - setup method: JSON parsing, error raising (blank items, multiple source types,
-#   invalid list_id), authorization (user vs admin), and on_attr defaulting
+#   invalid list_id), current-user authorization, and on_attr defaulting
 # - add_items_to_list: inserts records, raises on duplicates, returns count
 # - update_items_in_list: adds new selections, disables removed selections, returns total count
 # - remove_items_from_list: disables selected items, raises when list empty, returns id list
@@ -233,13 +233,10 @@ RSpec.describe Reports::ReportList, type: :model do
         end.to raise_error(FphsException, /not authorized/)
       end
 
-      it 'bypasses the view_reports check and returns a ReportList when current_admin is present' do
+      it 'returns a ReportList for an authorized current_user' do
         items_text = build_items([@source_rec.id])
 
-        # Even though authorized_user has view_reports, the key behaviour is that
-        # passing an admin means authorized? returns true immediately (before can? is called)
-        rl = Reports::ReportList.setup(LIST_TABLE_NAME, items_text, @authorized_user, @admin)
-
+        rl = Reports::ReportList.setup(LIST_TABLE_NAME, items_text, @authorized_user)
         expect(rl).to be_a(Reports::ReportList)
       end
     end

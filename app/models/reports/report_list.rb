@@ -68,12 +68,12 @@ module Reports
     attr_accessor :list_name, :list_id, :source_type, :full_source_type_name,
                   :item_ids_in_list, :items,
                   :new_item_ids, :removed_item_ids,
-                  :current_user, :current_admin,
+                  :current_user,
                   :list_on_attr
 
-    def self.setup(list_name, items_text, current_user, current_admin = nil)
+    def self.setup(list_name, items_text, current_user)
       obj = new
-      obj.setup list_name, items_text, current_user, current_admin
+      obj.setup list_name, items_text, current_user
       obj
     end
 
@@ -83,11 +83,9 @@ module Reports
     # @param [String] list_name - model name for list of user selections
     # @param [String] items_text - JSON text array of items to be processed for the list
     # @param [User] current_user
-    # @param [Admin] current_admin (optional) - allows access to all admins
     # @return [Reports::ReportList] returns self
-    def setup(list_name, items_text, current_user, current_admin = nil)
+    def setup(list_name, items_text, current_user)
       self.current_user = current_user
-      self.current_admin = current_admin
       self.list_name = list_name
       return unless authorized? == true
 
@@ -208,7 +206,6 @@ module Reports
     protected
 
     def authorized?
-      return true if current_admin
       return true if current_user.can?(:view_report_not_list) || current_user.can?(:view_reports)
 
       raise FphsException, 'not authorized'
