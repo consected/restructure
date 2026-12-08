@@ -12,7 +12,8 @@
     'ui new user registration recaptcha error', 'ui resend confirmation code',
     'ui user change password', 'ui user forgot password', 'ui admin change password',
     'ui admin forgot password', 'ui resend unlock code', 'ui 2fa setup',
-    'ui user preferences caption', 'ui first login', 'ui user credential text'
+    'ui user preferences caption', 'ui first login', 'ui user credential text',
+    'ui sidebar below header', 'ui sidebar above footer'
   ]
 
   name = object_instance.name.to_s
@@ -58,7 +59,7 @@
   <% else %>
     <p>Configures a UI message block: <strong><%= name %></strong>. This name is not in the currently documented list of UI template names - confirm where it is used before relying on it.</p>
   <% end %>
-  <p class="help-block"><%= message_type == 'dialog' ? 'Uses the dialog (markdown) editor.' : 'Uses plain text.' %></p>
+  <p class="help-block"><%= message_type == 'dialog' ? 'Uses the dialog (markdown) editor.' : 'Uses the plain editor; HTML markup is supported, and text is converted to HTML.' %></p>
 
 <% elsif message_type == 'dialog' %>
   <h5>Dialog Template</h5>

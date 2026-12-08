@@ -93,7 +93,7 @@ users in the app usage and meet the policies of a specific organization.
 Only if a UI template block with the appropriate name is defined will the block appear in the UI. Although not essential, it is
 recommended that the category option be set to **ui** to keep the definitions grouped.
 
-Use template type **content** and message type set to *is a* **plain** for plain text or **dialog** for a markdown editor.
+Use template type **content** and message type set to *is a* **plain** for plain text or HTML, or **dialog** for a markdown editor. Plain UI templates preserve HTML markup for direct insertion into the page; text without markup is converted from Markdown. Generated HTML is checked for dangerous tags and attributes. UI templates, identified by the `ui ` name prefix, permit `iframe` elements. An iframe may use `srcdoc` with scripts when its `sandbox` attribute allows scripts without also allowing `allow-same-origin`; event-handler attributes and JavaScript URLs on the iframe element remain blocked.
 
 The current UI template names are
 used in the following forms / pages:
@@ -112,6 +112,8 @@ used in the following forms / pages:
 - `ui user preferences caption` - user preferences (timezones / formats) form
 - `ui first login` - information for a new user on first login
 - `ui user credential text` - configurable text to appear in a user password change template document
+- `ui sidebar below header` - HTML or text inserted below the help sidebar header
+- `ui sidebar above footer` - HTML or text inserted above the help sidebar footer
 
 ### HTML Markup Snippets
 

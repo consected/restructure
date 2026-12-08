@@ -1,20 +1,23 @@
 # frozen_string_literal: true
 
-# Regression spec for GitHub Issue #1252.
+# Regression specs for GitHub Issues #1252 and #1649.
 #
 # PageLayoutsController#show_content renders page_layouts/_sidebar_show.erb for
 # non-HTML (AJAX) requests. That partial renders help/show_embedded, which previously
 # raised NameError because `library`, `section` and `subsection` are only defined as
-# helper_methods in HelpController. When the partial is rendered from
+# helper methods in HelpController. When the partial is rendered from
 # PageLayoutsController those methods are absent.
 #
-# The fix adds `unless defined?` guards to _show_embedded.html.erb so that nil
-# defaults are used when the partial is called outside HelpController.
+# The link partial handles content routes directly and otherwise builds the
+# regular help URL, while its existing exception handling keeps standalone
+# embedded pages renderable.
 #
 # This spec exercises the full show_content path to ensure:
 #   - No NameError is raised
 #   - The embedded help wrapper div (from _show_embedded) is present in the response
 #   - The response status is 200
+#   - Plain UI sidebar templates render as HTML in their configured positions
+#   - Content pages opened in the sidebar retain an open-in-new-tab link
 
 require 'rails_helper'
 
@@ -59,12 +62,9 @@ RSpec.describe 'PageLayouts show_content embedded view', type: :request do
     #
     # display_as=embedded makes display_embedded? return true, so _in_new_tab_link
     # enters the branch that calls `library`, `section` and `subsection`. Those are
-    # helper_methods defined only in HelpController; from PageLayoutsController they
-    # are undefined and raise NameError. The fix wraps that block in
-    # begin…rescue StandardError so the render completes instead of returning 500.
-    #
-    # Without the rescue the response would be 500; with it the partial is skipped
-    # gracefully and the surrounding help-view-doc wrapper is still rendered.
+    # helper methods defined only in HelpController. For content routes, the
+    # partial uses the request path directly so the route can retain its
+    # open-in-new-tab link even outside HelpController.
     #
     # master_id=0 → Master.find_with returns nil → set_page_filters returns early;
     # the render still proceeds.
@@ -76,5 +76,46 @@ RSpec.describe 'PageLayouts show_content embedded view', type: :request do
     # The help-view-doc div comes from help/_show_embedded.html.erb and confirms
     # the partial was rendered without raising an error.
     expect(response.body).to include('help-view-doc')
+  end
+
+  it 'renders UI sidebar templates and an open-in-new-tab link for content pages' do
+    @page_layout.update!(panel_name: 'page')
+
+    below_header = '<aside id="sidebar-below-header-test">Below header</aside>'
+    above_footer = <<~HTML
+      <aside id="sidebar-above-footer-test">
+        Above footer
+        <iframe
+          sandbox
+          srcdoc="<h1>Hello!</h1><p>Rendered from <code>srcdoc</code>.</p>"
+          src="fallback.html">
+        </iframe>
+      </aside>
+    HTML
+    [
+      ['ui sidebar below header', below_header],
+      ['ui sidebar above footer', above_footer]
+    ].each do |name, template|
+      Admin::MessageTemplate.create!(
+        current_admin: @admin,
+        name:,
+        category: 'ui',
+        message_type: :plain,
+        template_type: :content,
+        template:
+      )
+    end
+
+    get '/content/page/library/slug',
+        params: { display_as: 'embedded' },
+        headers: { 'Accept' => 'text/javascript' }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include(below_header)
+    expect(response.body).to include(above_footer)
+    expect(response.body.index(below_header)).to be < response.body.index('help-embedded-content')
+    expect(response.body.index('help-embedded-content')).to be < response.body.index(above_footer)
+    expect(response.body).to include('class="help-open-in-new-tab"')
+    expect(response.body).to include('href="/content/page/library/slug#open-in-new-tab"')
   end
 end
