@@ -138,7 +138,16 @@ RSpec.describe 'common_search_results_template_item partials', type: :view do
       expect(metadata_source).to include('glyphicon glyphicon-tags')
       expect(metadata_source).to include('data-content="form version:')
       expect(metadata_source).to include('{{#if definition_version_current}} (current){{/if}}')
+      expect(metadata_source).not_to include('meta-definition-version-current')
       expect(metadata_source).to include('{{date_time definition_version_updated_at}}')
+      expect(metadata_source).to include(
+        '<span class="meta-created-by glyphicon glyphicon-user" data-toggle="popover" ' \
+        'data-trigger="click hover" data-content="edited by {{user_name}}"></span>'
+      )
+      expect(metadata_source).to include(
+        '<span class="meta-last-updated glyphicon glyphicon-pencil" data-toggle="popover" ' \
+        'data-trigger="click hover" data-content="last updated {{date_time updated_at}}"></span>'
+      )
       expect { view.compile_handlebars_templates }.not_to raise_error
     end
   end
