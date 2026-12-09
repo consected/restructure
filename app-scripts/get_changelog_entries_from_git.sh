@@ -1,5 +1,4 @@
 #!/bin/bash
-# Run with --update-cl to also update CHANGELOG.md
 
 if [ ! -f CHANGELOG.md ]; then
   echo 'Must run this script from the root of the repository'
@@ -8,6 +7,20 @@ fi
 
 while [ "$1" ]; do
   case "$1" in
+    --help)
+      cat <<EOF
+Usage: $0 [--update-cl] [--prs] [--pr-header <name>] [base_branch]
+
+Arguments:
+  --update-cl          also update CHANGELOG.md
+  --prs                use merged PRs in CHANGELOG.md
+  --pr-header <name>   include PR header in result 
+                       optionally specify <name> to force an explicit 
+                       project name in the PR header
+  --help               display this help message
+EOF
+      exit 0
+      ;;
     --update-cl)
       update_cl=true
       echo 'Also updating CHANGELOG.md'
@@ -17,6 +30,14 @@ while [ "$1" ]; do
       prs=true
       echo 'Use merged PRs in CHANGELOG.md'
       shift
+      ;;
+    --pr-header)
+      pr_header=true
+      shift
+      if [[ "$1" != --* ]]; then
+        project="${1}"
+        shift
+      fi
       ;;
     *)
       base_branch="$1"
@@ -38,6 +59,12 @@ fi
 if [ $? -ne 0 ]; then
   echo "Failed to checkout feature branch: ${feature_branch}"
   exit 1
+fi
+
+if [ "$pr_header" == "true" ]; then
+  prnum=$(gh pr view --json=number --jq='.number')
+  echo "### From ${project:-$(basename $(git rev-parse --show-toplevel))} - PR #${prnum} - $(date --iso-8601)"
+  echo ''
 fi
 
 if [ "$prs" == "true" ]; then
