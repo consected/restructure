@@ -4,7 +4,13 @@
 require 'rails_helper'
 
 RSpec.describe 'App setup migration ordering', type: :model do
+  include PlayerInfoSupport
+
   describe PlayIpaSetup do
+    before_all do
+      create_admin
+    end
+
     it 'creates the Biodata participant table without changing the app search path' do
       connection = ActiveRecord::Base.connection
       original_search_path = connection.schema_search_path
@@ -16,7 +22,7 @@ RSpec.describe 'App setup migration ordering', type: :model do
     end
 
     it 'makes the Biodata participant table available before importing PLAY-IPA' do
-      admin = instance_double(Admin)
+      admin = @admin
       allow(UserSupport).to receive(:create_admin).and_return([admin])
       allow(SetupHelper).to receive(:cleanup_migrations)
       allow(described_class).to receive(:direct_schema_setup)
@@ -63,7 +69,7 @@ RSpec.describe 'App setup migration ordering', type: :model do
     end
 
     it 'imports only the user map tables as the Study Info prerequisites' do
-      admin = instance_double(Admin)
+      admin = @admin
       config_file = Rails.root.join('db', 'app_configs', StudyInfoMain::AppImportFile)
       allow(described_class).to receive(:find_config_file).and_return(config_file)
       allow(ActiveRecord::Base.connection).to receive(:data_source_exists?).with(/ml_app\.user_/).and_return(true)
@@ -84,7 +90,7 @@ RSpec.describe 'App setup migration ordering', type: :model do
     end
 
     it 'makes the user map table available before importing Study Info' do
-      admin = instance_double(Admin)
+      admin = @admin
       allow(UserSupport).to receive(:create_admin).and_return([admin])
       allow(SetupHelper).to receive(:cleanup_migrations)
       allow(described_class).to receive(:direct_schema_setup)
