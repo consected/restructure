@@ -6,6 +6,8 @@
 # - Navigation to the page
 # - Display of masters table and standard models
 # - Show panel opening via AJAX
+# - Show panel close link navigating nowhere and emptying the slot
+# - Show panel opening without CSP script-src-attr violations
 # - Sample form auto-loading when tab is clicked
 # - Tab navigation and content rendering
 
@@ -72,7 +74,35 @@ describe 'Master Records admin page', js: true, driver: $browser_driver do
     expect(page).to have_content('Details')
   end
 
-  it 'auto-loads sample form when clicking Sample Form tab' do
+  it 'closes the show panel when clicking close without navigating' do
+    visit '/admin/master_records'
+
+    first('a.glyphicon-eye-open').click
+    expect(page).to have_css('.master-records-show-panel', wait: 10)
+    expect(page).to have_no_css('.master-records-show-panel__close[onclick]')
+    url_before_close = page.current_url
+
+    find('.master-records-show-panel__close').click
+
+    expect(page).not_to have_css('.master-records-show-panel')
+    expect(page).to have_css('#master-record-show-panel:empty', visible: :all)
+    expect(page.current_url).to eq(url_before_close)
+  end
+
+  it 'raises no CSP script-src-attr violations when opening the show panel' do
+    visit '/admin/master_records'
+    setup_browser_console_capture
+
+    first('a.glyphicon-eye-open').click
+    expect(page).to have_css('.master-records-show-panel', wait: 10)
+    # Violation events are dispatched asynchronously, so let the queued events run before reading them
+    page.evaluate_async_script('var done = arguments[0]; setTimeout(done, 300);')
+
+    violations = get_browser_console_logs[:csp_violations]
+    expect(violations.pluck('violatedDirective')).not_to include('script-src-attr')
+  end
+
+  it 'auto-clicks the Refresh sample link when the Sample Form tab is clicked' do
     visit '/admin/master_records'
 
     # Click the eye icon for player_infos (second entry, ID 2)
@@ -93,18 +123,9 @@ describe 'Master Records admin page', js: true, driver: $browser_driver do
       click_link 'Sample Form'
     end
 
-    # After clicking the tab, verify the refresh link with on-show-auto-click class exists
+    # Clicking the tab auto-clicks the refresh link, which marks it as auto-clicked before the request
     within('#mr-sample-form-2') do
-      expect(page).to have_css('a.on-show-auto-click', text: 'Refresh sample', visible: :all)
-    end
-
-    # The on-show-auto-click JavaScript should trigger automatically
-    # We just verify the mechanism is in place - the link should get clicked by JS
-    # For this test, we verify that the auto-click setup exists, not that the form fully loads
-    # (full form loading would require proper app setup, user access, etc.)
-    within('#mr-sample-form-result-2') do
-      # Initially shows "loading..."
-      expect(page).to have_content('loading...')
+      expect(page).to have_css('a.on-show-auto-click.auto-clicked', text: 'Refresh sample', visible: :all, wait: 10)
     end
   end
 
