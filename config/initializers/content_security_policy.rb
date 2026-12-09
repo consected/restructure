@@ -6,6 +6,29 @@
 # See the Securing Rails Applications Guide for more information:
 # https://guides.rubyonrails.org/security.html#content-security-policy-header
 
+module CspNonceGenerator
+  KEY = Rails.application.key_generator.generate_key('csp-nonce').freeze
+
+  def self.for_request(request)
+    unless request
+      Rails.logger.warn "No request set for content_security_policy_nonce_generator\n" \
+                        "#{ExceptionExtensions.short_string_backtrace(caller)}"
+
+      return ''
+    end
+
+    session = request.session
+    signed_in = session['warden.user.user.key'].present? || session['warden.user.admin.key'].present?
+    session_id = signed_in ? session.id.to_s : ''
+    session_id.present? ? for_session(session_id) : SecureRandom.base64(16)
+  end
+
+  def self.for_session(session_id)
+    digest = OpenSSL::HMAC.digest('SHA256', KEY, "csp-nonce:#{session_id}")
+    Base64.strict_encode64(digest[0, 16])
+  end
+end
+
 Rails.application.configure do
   config.content_security_policy do |policy|
     policy.default_src :self, :https
@@ -23,22 +46,11 @@ Rails.application.configure do
     policy.report_uri '/csp-violation-report-endpoint'
   end
 
-  # Signed-in visitors use their session id, which keeps browser-cached pages valid.
-  # Anonymous visitors get a per-request nonce, so a stale session cookie cannot make it stable.
-  # Reading the session loads it, and Rails then commits it. This is only acceptable because
-  # controllers already load the session for these responses, so do not write to it here.
-  Rails.application.config.content_security_policy_nonce_generator = lambda { |request|
-    unless request
-      Rails.logger.warn "No request set for content_security_policy_nonce_generator\n" \
-                        "#{ExceptionExtensions.short_string_backtrace(caller)}"
-
-      return ''
-    end
-    session = request.session
-    signed_in = session['warden.user.user.key'].present? || session['warden.user.admin.key'].present?
-    session_id = session.id.to_s
-    signed_in && session_id.present? ? session_id : SecureRandom.base64(16)
-  }
+  # Signed-in visitors get a keyed hash of their session id as the nonce, so the session token is not exposed.
+  # Anonymous visitors get a fresh nonce per request, so stale session cookies cannot make it stable.
+  # The generator runs for every response without a policy header, so it must only read the session.
+  # Reading session data can load it and cause a commit, so do not write to it here.
+  Rails.application.config.content_security_policy_nonce_generator = ->(request) { CspNonceGenerator.for_request(request) }
   config.content_security_policy_nonce_directives = %w[script-src script-src-elem]
 
   # Report violations without enforcing the policy.
