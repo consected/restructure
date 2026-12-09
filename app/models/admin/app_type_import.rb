@@ -178,54 +178,39 @@ class Admin
       self.import_results = {}
       self.import_failures = {}
       results = { 'failures' => import_failures, 'updates / creations' => import_results }
+      matching_user = nil
+      previous_matching_user_app_type = nil
+      completed = false
 
       begin
         find_or_create
 
-        if skip_fail && !dry_run
-          # We can't skip failures if a dry run has been requested, since a transaction is
-          # required for the dry run rollback.
+        matching_user = admin.matching_user
+        previous_matching_user_app_type = matching_user&.app_type
+        # Save before the import transaction so threaded migrations can acquire the users table lock.
+        admin.matching_user_app_type = app_type
+        matching_user&.save!
 
-          # Run this skip-fail import in a transaction so the lock can be held.
-          # Just ignore any exceptions raised, committing the transaction.
-          # requires_new ensures that any outer transactions are not rolled back.
-          Admin::AppType.transaction(requires_new: true) do
-            lock_app_types_table
-            import_set
-          rescue StandardError, ActiveRecord::Rollback => e
-            # Log error but continue
-            Rails.logger.warn("App type import error - skip fail and not dry run - : #{e.message}")
-          end
-        else
-          # Fail on first error and rollback, or if a dry run always rollback
-          Admin::AppType.transaction do
-            lock_app_types_table
-            import_set
-          end
+        run_import_transaction
+        imported_app_type = finalize_import_results(results)
+
+        # A dry run, or an import that did not set a new app type, does not keep the matching user change
+        if dry_run || new_id.nil?
+          restore_matching_user_app_type(matching_user, previous_matching_user_app_type, raise_on_failure: true)
         end
-      rescue ActiveRecord::Rollback
-        # Skip rollback
+
+        completed = true
+        [imported_app_type, results]
+      ensure
+        unless completed
+          restore_matching_user_app_type(matching_user, previous_matching_user_app_type, raise_on_failure: false)
+        end
       end
-
-      app_type = Admin::AppType.find(new_id) if new_id
-      results.delete 'failures' if import_failures.empty? || !skip_fail
-
-      # Ensure only imported user access controls are retained
-      # if the valid_user_access_controls key was actually in the imported file.
-      # If it wasn't present, the result was nil and we should skip this, since it
-      # indicates we don't want to make any changes
-      clean_user_access_controls if import_results['user_access_controls']
-      Admin::AppType.reset_memo_associated_items!
-      app_type&.reload
-
-      [app_type, results]
     end
 
     def import_set
       # set the app type to allow automatic migrations to work
       admin.matching_user_app_type = app_type
-      # Save, to ensure the default _app_ user access controls are created in the correct app
-      admin.matching_user&.save!
       app_type.setup_migrations
       force_report_short_names
 
@@ -744,6 +729,61 @@ class Admin
     end
 
     private
+
+    # Runs the import in a transaction, holding a lock on the app types table
+    def run_import_transaction
+      if skip_fail && !dry_run
+        # We can't skip failures if a dry run has been requested, since a transaction is
+        # required for the dry run rollback.
+
+        # Run this skip-fail import in a transaction so the lock can be held.
+        # Just ignore any exceptions raised, committing the transaction.
+        # requires_new ensures that any outer transactions are not rolled back.
+        Admin::AppType.transaction(requires_new: true) do
+          lock_app_types_table
+          import_set
+        rescue StandardError, ActiveRecord::Rollback => e
+          # Log error but continue
+          Rails.logger.warn("App type import error - skip fail and not dry run - : #{e.message}")
+        end
+      else
+        # Fail on first error and rollback, or if a dry run always rollback
+        Admin::AppType.transaction do
+          lock_app_types_table
+          import_set
+        end
+      end
+    rescue ActiveRecord::Rollback
+      # Skip rollback
+    end
+
+    # Reload the imported app type and tidy the results, once the import transaction has finished
+    # @return [Admin::AppType | nil] the imported app type, if one was set
+    def finalize_import_results(results)
+      imported_app_type = Admin::AppType.find(new_id) if new_id
+      results.delete 'failures' if import_failures.empty? || !skip_fail
+
+      # Ensure only imported user access controls are retained
+      # if the valid_user_access_controls key was actually in the imported file.
+      # If it wasn't present, the result was nil and we should skip this, since it
+      # indicates we don't want to make any changes
+      clean_user_access_controls if import_results['user_access_controls']
+      Admin::AppType.reset_memo_associated_items!
+      imported_app_type&.reload
+      imported_app_type
+    end
+
+    # The matching user is saved outside the import transaction, so a rollback does not undo it.
+    # The previous app type is restored through the admin setter, which also resets the admin's memoized app type.
+    def restore_matching_user_app_type(matching_user, previous_app_type, raise_on_failure:)
+      return unless matching_user
+
+      admin.matching_user_app_type = previous_app_type
+      matching_user.save!
+    rescue StandardError => e
+      Rails.logger.error "Failed to restore matching user app type after import: #{e.message}"
+      raise if raise_on_failure
+    end
 
     def process_dynamic_definition_item?(retries, key, config_item, lookup_fields, app_type_item: DynamicDefinitionRetries::UNLOOKED_UP_ITEM)
       return true unless retries

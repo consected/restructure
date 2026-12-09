@@ -16,10 +16,10 @@ class Admin < ActiveRecord::Base
 
   include StandardAuthenticationSafeOtp
 
-  before_save :restrict_capabilities
   before_validation :prevent_email_change, on: :update
   before_validation :prevent_re_enabling_admin, on: :update
   before_validation :prevent_creating_admin, on: :create
+  before_save :restrict_capabilities
 
   validate :only_allow_disable
   after_update :unlock_account
@@ -68,7 +68,7 @@ class Admin < ActiveRecord::Base
   # Get the current app type for the user that corresponds to this admin
   # @return [Admin::AppType | nil]
   def matching_user_app_type
-    @matching_user_app_type ||= matching_user&.app_type
+    matching_user&.app_type
   end
 
   def matching_user_app_type=(app_type)
