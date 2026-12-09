@@ -29,6 +29,7 @@
 #   spec/models/nfs_store/manage/container_file_spec.rb
 #
 # This system spec provides UI-level regression testing for the filestore operations.
+# Browse action forms are also checked for CSP-safe markup, and for no navigation when Enter is pressed in the rename form.
 
 require 'rails_helper'
 require_relative '../../support/nfs_store_feature_support/z_filestore_feature_main'
@@ -253,7 +254,9 @@ describe 'Filestore file operations', js: true, driver: $browser_driver, type: :
 
       # Enter new name and submit
       new_filename = "renamed-doc-#{SecureRandom.hex(4)}.txt"
+      current_url = page.current_url
       rename_file_to(new_filename)
+      expect(page.current_url).to eq(current_url)
 
       # Verify no error occurred (this was the bug in issue #878)
       expect(has_error_alert?).to be(false), "Unexpected error: #{error_alert_text}"
@@ -262,6 +265,50 @@ describe 'Filestore file operations', js: true, driver: $browser_driver, type: :
       refresh_filestore_list
       expect(file_exists_in_browser?(new_filename)).to be true
       expect(file_exists_in_browser?(original_filename)).to be false
+    end
+
+    it 'has no inline submit handler on browse action forms' do
+      navigate_to_master(@master.id)
+      expand_phone_log_tab
+      wait_for_filestore_container
+
+      expect(page).to have_no_css('.container-browse-action-form form.form-formatted[onsubmit]', visible: :all)
+      expect(page).to have_css('.container-browse-action-form form.nfs-store-browse-action-form', visible: :all)
+    end
+
+    it 'does not report script-src-attr violations when the rename form is submitted with Enter' do
+      navigate_to_master(@master.id)
+      expand_phone_log_tab
+      wait_for_filestore_container
+      setup_browser_console_capture
+
+      open_filestore_menu
+      click_rename_file_menu_item
+      within '#primary-modal' do
+        find_field('new_name').set("csp-enter-#{SecureRandom.hex(4)}.txt")
+        find_field('new_name').send_keys(:enter)
+      end
+      page.evaluate_async_script('var done = arguments[0]; setTimeout(done, 300);')
+
+      expect(get_browser_console_logs[:csp_violations].pluck('violatedDirective')).not_to include('script-src-attr')
+    end
+
+    it 'does not navigate when Enter is pressed in the rename form' do
+      navigate_to_master(@master.id)
+      expand_phone_log_tab
+      wait_for_filestore_container
+
+      open_filestore_menu
+      click_rename_file_menu_item
+      current_url = page.current_url
+
+      within '#primary-modal' do
+        find_field('new_name').set("enter-submit-#{SecureRandom.hex(4)}.txt")
+        find_field('new_name').send_keys(:enter)
+      end
+      finish_page_loading
+
+      expect(page.current_url).to eq(current_url)
     end
 
     it 'preserves escaped filename characters through rename and on disk (Issue #1492)' do
