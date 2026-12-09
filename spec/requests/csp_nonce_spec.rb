@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# These request specs verify anonymous CSP nonces and report handling without creating sessions or redirecting reports.
+# These request specs verify CSP nonces for anonymous and signed-in visitors and CSP report handling.
 require 'rails_helper'
 
 describe 'CSP nonce and violation reporting', type: :request do
@@ -35,11 +35,12 @@ describe 'CSP nonce and violation reporting', type: :request do
   it 'generates distinct anonymous nonces without setting a session cookie or creating a session row' do
     sessions_before = ActiveRecord::SessionStore::Session.count
 
-    get '/users/sign_in'
+    # /pages/version.json redirects anonymous visitors to sign-in, but the CSP header is still set on the redirect
+    get '/pages/version.json'
     first_nonce = nonce
     first_set_cookie = response.headers['Set-Cookie']
 
-    get '/users/sign_in'
+    get '/pages/version.json'
     second_nonce = nonce
     second_set_cookie = response.headers['Set-Cookie']
 
@@ -50,6 +51,20 @@ describe 'CSP nonce and violation reporting', type: :request do
       expect(set_cookie.to_s).not_to include("#{session_cookie_name}=")
     end
     expect(ActiveRecord::SessionStore::Session.count).to eq(sessions_before)
+  end
+
+  it 'does not expose the session id in signed-in request nonces' do
+    user, = create_user
+    sign_in user
+
+    get '/users/sign_in'
+
+    expect(response).to have_http_status(:found)
+    session_id = response.request.session.id.to_s
+    expect(session_id).to be_present
+    expect(nonce).to be_present
+    expect(nonce).not_to eq(session_id)
+    expect(nonce).not_to include(session_id)
   end
 
   it 'uses a per-request nonce for anonymous visitors with a stale session cookie' do
@@ -65,17 +80,51 @@ describe 'CSP nonce and violation reporting', type: :request do
     expect(second_nonce).not_to eq(first_nonce)
   end
 
-  it 'keeps the session-id nonce for signed-in requests' do
+  it 'matches signed-in inline script nonces to the CSP header of the same response' do
+    user, = create_user
+    sign_in user
+
+    get '/pages/1/template'
+    header_nonce = nonce
+    inline_scripts = response.parsed_body.css('script').reject { |script| script['src'].present? }
+
+    expect(response).to have_http_status(:ok)
+    expect(header_nonce).to be_present
+    expect(inline_scripts).not_to be_empty
+    inline_scripts.each do |script|
+      expect(script['nonce']).to eq(header_nonce)
+    end
+  end
+
+  it 'keeps signed-in nonces stable across requests once the session is authenticated' do
+    user, = create_user
+    sign_in user
+
+    # The first authenticated request renews the session id, so warm up before comparing nonces
+    get '/pages/1/template'
+    expect(response).to have_http_status(:ok)
+
+    get '/pages/1/template'
+    first_nonce = nonce
+    expect(first_nonce).to be_present
+
+    get '/pages/1/template'
+    expect(response).to have_http_status(:ok)
+    expect(nonce).to eq(first_nonce)
+  end
+
+  it 'derives signed-in nonces from a keyed HMAC of the session id' do
     user, = create_user
     sign_in user
 
     get '/users/sign_in'
 
-    # Signed-in users are redirected from sign-in, but the policy header is still set
-    expect(response).to have_http_status(:found)
     session_id = response.request.session.id.to_s
-    expect(session_id).to be_present
-    expect(nonce).to eq(session_id)
+    expected_nonce = Base64.strict_encode64(
+      OpenSSL::HMAC.digest('SHA256', Rails.application.key_generator.generate_key('csp-nonce'), "csp-nonce:#{session_id}")[0, 16]
+    )
+
+    expect(nonce).to eq(expected_nonce)
   end
 
   it 'accepts an empty CSP report body' do
