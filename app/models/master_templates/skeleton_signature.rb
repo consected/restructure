@@ -9,6 +9,10 @@ module MasterTemplates
   # Memoization is per instance: build one per view context or per prewarm pass, never share
   # an instance across requests.
   class SkeletonSignature
+    # Change when the stored skeleton format changes, so earlier cached entries are not read.
+    # v1: skeletons are stored with a nonce placeholder (MasterTemplates::NonceStamp) rather than a real nonce.
+    SKELETON_CACHE_VERSION = 'nonce-stamp-v1'
+
     # Activity log columns rendered into the skeleton by activity_logs/_unversioned_handlebars_templates:
     # the main and blank log button labels, the item list panel visibility (which also sets the
     # width classes) and the sort attribute of the activity log list
@@ -48,6 +52,7 @@ module MasterTemplates
     def compute_signature(app_type_id)
       Digest::SHA256.hexdigest([
         Application.server_cache_version,
+        SKELETON_CACHE_VERSION,
         Settings::OnlyLoadAppTypes,
         app_type_id,
         definition_sets,

@@ -562,7 +562,7 @@ describe 'dynamic model show_if with embedded_item', js: true, driver: $browser_
       expect(Rails.cache.exist?(key_before_edit)).to be(true)
       template_request_count = page.evaluate_script(<<~JS)
         performance.getEntriesByType('resource').filter(function (entry) {
-          return entry.name.indexOf('/pages/') >= 0 && entry.name.endsWith('/template');
+          return entry.name.indexOf('/pages/') >= 0 && entry.name.split('?')[0].endsWith('/template');
         }).length
       JS
       expect(template_request_count).to eq(1)

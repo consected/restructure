@@ -59,7 +59,8 @@ describe 'template version token cache-poisoning prevention', js: true, driver: 
   def fetch_template_cache_control(token)
     page.evaluate_async_script(<<~JS)
       var done = arguments[arguments.length - 1];
-      fetch('/pages/#{token}/template', {
+      var sessionKey = _fpa.template_config_session_key();
+      fetch('/pages/#{token}/template?s=' + encodeURIComponent(sessionKey), {
         method: 'GET',
         credentials: 'same-origin',
         cache: 'no-store'

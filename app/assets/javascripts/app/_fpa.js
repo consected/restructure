@@ -1632,9 +1632,19 @@ _fpa = {
 
   load_template_version: function (template_version, rails_env, rebuild) {
     var url = `/pages/${template_version}/template`;
+    var query = [];
+    // The template body carries the CSP nonce of the session, so the session key gives each sign in its own
+    // URL and the browser cache never serves a body stamped for an earlier session.
+    var session_key = _fpa.template_config_session_key();
+    if (typeof session_key === 'string' && session_key.length > 0) {
+      query.push('s=' + encodeURIComponent(session_key));
+    }
     if (rebuild) {
-      url += '?rebuild=true';
+      query.push('rebuild=true');
       _fpa.status.pending_template_retrieves = (_fpa.status.pending_template_retrieves || 0) + 1;
+    }
+    if (query.length) {
+      url += '?' + query.join('&');
     }
 
     $.get({ url: url, cache: !rebuild }).done(function (data) {

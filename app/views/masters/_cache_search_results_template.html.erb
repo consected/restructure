@@ -1,14 +1,21 @@
 <%
-  part = nil
+  # The skeleton contains inline scripts carrying the CSP nonce of the session that rendered them (issue #1660).
+  # Rails.cache holds the skeleton with a placeholder instead of the nonce, and every response is stamped
+  # with the nonce of the current request, so a cached copy never serves another session's nonce.
+  nonce = content_security_policy_nonce
   if Rails.configuration.action_controller.perform_caching == false
     part = render(partial: 'masters/search_results_template')
   else
     cache_key = master_templates_skeleton_cache_key
-    part = Rails.cache.read(cache_key)
-    unless part
+    cached_part = Rails.cache.read(cache_key)
+    if cached_part
+      part = MasterTemplates::NonceStamp.stamp(cached_part, nonce)
+    else
       @handlebars_template_bundle_failed = false
-      part = render(partial: 'masters/search_results_template')
-      Rails.cache.write(cache_key, part) unless @handlebars_template_bundle_failed
+      rendered_part = render(partial: 'masters/search_results_template')
+      cached_part = MasterTemplates::NonceStamp.to_placeholder(rendered_part, nonce)
+      Rails.cache.write(cache_key, cached_part) unless @handlebars_template_bundle_failed
+      part = MasterTemplates::NonceStamp.stamp(cached_part, nonce)
     end
   end
 %>

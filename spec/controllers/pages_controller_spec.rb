@@ -17,6 +17,10 @@
 require 'rails_helper'
 
 RSpec.describe PagesController, type: :controller do
+  before do
+    session[:template_config_salt] = 'controller-spec-salt'
+  end
+
   describe 'admin page' do
     include MasterSupport
 
@@ -56,13 +60,13 @@ RSpec.describe PagesController, type: :controller do
     let(:template_version) { controller.helpers.template_version }
 
     it 'returns 200 on cache miss' do
-      get :template, params: { id: template_version }
+      get :template, params: { id: template_version, s: 'controller-spec-salt.spec' }
 
       expect(response).to have_http_status(:ok)
     end
 
     it 'sets Cache-Control for private one-hour browser caching without immutable' do
-      get :template, params: { id: template_version }
+      get :template, params: { id: template_version, s: 'controller-spec-salt.spec' }
 
       cache_control = response.headers['Cache-Control']
       expect(cache_control).to include('private')
@@ -72,35 +76,35 @@ RSpec.describe PagesController, type: :controller do
     end
 
     it 'sets Expires header computed from max-age' do
-      get :template, params: { id: template_version }
+      get :template, params: { id: template_version, s: 'controller-spec-salt.spec' }
 
       expires = Time.httpdate(response.headers['Expires'])
       expect(expires).to be > Time.now
     end
 
     it 'includes an ETag in the response' do
-      get :template, params: { id: template_version }
+      get :template, params: { id: template_version, s: 'controller-spec-salt.spec' }
 
       expect(response.headers['ETag']).to be_present
     end
 
     it 'returns 304 Not Modified when If-None-Match matches the ETag' do
       # First request to get the ETag
-      get :template, params: { id: template_version }
+      get :template, params: { id: template_version, s: 'controller-spec-salt.spec' }
       etag = response.headers['ETag']
 
       expect(etag).to be_present
 
       # Second request with matching ETag
       request.env['HTTP_IF_NONE_MATCH'] = etag
-      get :template, params: { id: template_version }
+      get :template, params: { id: template_version, s: 'controller-spec-salt.spec' }
 
       expect(response).to have_http_status(:not_modified)
     end
 
     it 'returns 200 when If-None-Match does not match (stale ETag)' do
       request.env['HTTP_IF_NONE_MATCH'] = '"stale-etag-value"'
-      get :template, params: { id: template_version }
+      get :template, params: { id: template_version, s: 'controller-spec-salt.spec' }
 
       expect(response).to have_http_status(:ok)
     end
@@ -122,7 +126,7 @@ RSpec.describe PagesController, type: :controller do
 
     context 'when params[:id] matches the current template_version (normal path)' do
       it 'sets Cache-Control with max-age=3600 and without immutable' do
-        get :template, params: { id: real_token }
+        get :template, params: { id: real_token, s: 'controller-spec-salt.spec' }
 
         cache_control = response.headers['Cache-Control']
         expect(cache_control).to include('max-age=3600')
@@ -131,12 +135,12 @@ RSpec.describe PagesController, type: :controller do
       end
 
       it 'returns 304 Not Modified when ETag matches' do
-        get :template, params: { id: real_token }
+        get :template, params: { id: real_token, s: 'controller-spec-salt.spec' }
         etag = response.headers['ETag']
         expect(etag).to be_present
 
         request.env['HTTP_IF_NONE_MATCH'] = etag
-        get :template, params: { id: real_token }
+        get :template, params: { id: real_token, s: 'controller-spec-salt.spec' }
 
         expect(response).to have_http_status(:not_modified)
       end
@@ -148,7 +152,7 @@ RSpec.describe PagesController, type: :controller do
         Rails.cache.write(skeleton_key, 'stale skeleton')
         allow(Rails.cache).to receive(:delete).and_call_original
 
-        get :template, params: { id: real_token, rebuild: 'true' }
+        get :template, params: { id: real_token, s: 'controller-spec-salt.spec', rebuild: 'true' }
 
         expect(response).to have_http_status(:ok)
         expect(response.headers['Cache-Control']).to include('no-store')
@@ -161,21 +165,21 @@ RSpec.describe PagesController, type: :controller do
 
     context 'when params[:id] does NOT match the current template_version (stale token)' do
       it 'does NOT set Cache-Control immutable' do
-        get :template, params: { id: stale_token }
+        get :template, params: { id: stale_token, s: 'controller-spec-salt.spec' }
 
         cache_control = response.headers['Cache-Control']
         expect(cache_control).not_to include('immutable')
       end
 
       it 'sets Cache-Control to no-store (prevent_cache)' do
-        get :template, params: { id: stale_token }
+        get :template, params: { id: stale_token, s: 'controller-spec-salt.spec' }
 
         cache_control = response.headers['Cache-Control']
         expect(cache_control).to include('no-store')
       end
 
       it 'still returns 200 (does not 404 or reject)' do
-        get :template, params: { id: stale_token }
+        get :template, params: { id: stale_token, s: 'controller-spec-salt.spec' }
 
         expect(response).to have_http_status(:ok)
       end
@@ -184,7 +188,7 @@ RSpec.describe PagesController, type: :controller do
         skeleton_key = controller.helpers.master_templates_skeleton_cache_key(force_user_or_admin: @user)
         expect(Rails.cache).not_to receive(:delete).with(skeleton_key)
 
-        get :template, params: { id: stale_token, rebuild: 'true' }
+        get :template, params: { id: stale_token, s: 'controller-spec-salt.spec', rebuild: 'true' }
 
         expect(response).to have_http_status(:ok)
         expect(response.headers['Cache-Control']).to include('no-store')
