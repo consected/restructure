@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-# Verify inline migration tracking, advisory lock cleanup, migration worker cleanup after failures and timeouts, and
-# that migrations run in production without touching the tmp debug log (which is not writable there).
+# Verify inline migration tracking, advisory lock cleanup, timeout lock diagnostics, migration worker cleanup after
+# failures and timeouts, and that migrations run in production without touching the tmp debug log (which is not
+# writable there).
 require 'rails_helper'
 
 RSpec.describe Admin::MigrationConnection, type: :model do
@@ -210,6 +211,41 @@ RSpec.describe Admin::MigrationConnection, type: :model do
         thread.kill
         thread.join
       end
+    end
+
+    it 'describes the caller transaction lock a blocked migration is waiting on' do
+      main_connection = ActiveRecord::Base.connection
+      main_connection.execute('LOCK TABLE ar_internal_metadata IN ACCESS EXCLUSIVE MODE')
+
+      config = ActiveRecord::Base.connection_db_config.configuration_hash
+      waiter = PG.connect(
+        dbname: config[:database], host: config[:host], port: config[:port],
+        user: config[:username], password: config[:password]
+      )
+      waiter.exec("SET search_path TO #{main_connection.schema_search_path}")
+      waiting_thread = Thread.new do
+        waiter.exec('SELECT 1 FROM ar_internal_metadata')
+      rescue PG::Error
+        nil
+      end
+
+      Timeout.timeout(5) do
+        sleep 0.05 until main_connection.select_value(
+          "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+        ).to_i.positive?
+      end
+
+      diagnostics = described_class.lock_diagnostics
+      caller_pid = main_connection.select_value('SELECT pg_backend_pid()')
+      expect(diagnostics).to include("pid #{waiter.backend_pid} waiting on Lock/relation")
+      expect(diagnostics).to include("blocked by caller pid #{caller_pid} (state")
+      expect(diagnostics).to include('holds AccessExclusiveLock on ar_internal_metadata')
+    ensure
+      main_connection&.execute(
+        "SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND pid <> pg_backend_pid()"
+      )
+      waiting_thread&.join(5)
+      waiter&.close
     end
 
     it 'wraps migration errors once and moves the failed migration file' do
