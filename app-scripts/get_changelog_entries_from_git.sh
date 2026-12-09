@@ -16,7 +16,8 @@ Arguments:
   --prs                use merged PRs in CHANGELOG.md
   --pr-header <name>   include PR header in result 
                        optionally specify <name> to force an explicit 
-                       project name in the PR header
+                       project name in the PR header 
+                       (or use the REPO_PROJECT_NAME environment variable)
   --help               display this help message
 EOF
       exit 0
@@ -35,7 +36,7 @@ EOF
       pr_header=true
       shift
       if [[ "$1" != --* ]]; then
-        project="${1}"
+        project="${1:-${REPO_PROJECT_NAME}}"
         shift
       fi
       ;;
