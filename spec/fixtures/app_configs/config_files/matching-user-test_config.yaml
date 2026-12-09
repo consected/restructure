@@ -1,0 +1,14 @@
+app_type:
+  name: matching-user-test
+  label: Matching User Test
+  default_schema_name: dynamic
+  associated_dynamic_models:
+  - name: Matching User Test Items
+    table_name: matching_user_test_items
+    schema_name: dynamic
+    primary_key_name: id
+    foreign_key_name: master_id
+    field_list: master_id
+    category: test
+    updated_at: '2024-01-01T00:00:00Z'
+  valid_associated_activity_logs: []
