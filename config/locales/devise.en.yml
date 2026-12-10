@@ -19,6 +19,10 @@ en:
       account_has_been_disabled: "This account has been disabled."
       account_expired: "Your account has expired. Please contact your administrator."
       otp_secret_invalid: "Your account requires administrator assistance. Please contact support."
+      admin_user_mismatch: "Your admin account and signed-in user account use different email addresses. Sign out of one of them to avoid acting on the wrong account."
+      admin_user_app_type_mismatch: "The signed-in user does not match this admin. The app type shown is for the admin's matching user, and cannot be changed while the accounts differ."
+      admin_sign_in_user_mismatch: "Admin sign-in was rejected because the signed-in user account uses a different email address. Sign in with a matching account or sign out of the user account first."
+      user_sign_in_admin_mismatch: "User sign-in was rejected because the signed-in admin account uses a different email address. Sign in with a matching account or sign out of the admin account first."
     mailer:
       confirmation_instructions:
         subject: "Confirmation instructions"

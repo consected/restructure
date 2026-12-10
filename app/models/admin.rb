@@ -65,6 +65,16 @@ class Admin < ActiveRecord::Base
     @matching_user ||= User.active.find_by(email:)
   end
 
+  # Bind the signed-in user to this admin for the current request, so matching_user is the same instance.
+  # The user is checked in memory, since it was loaded from the database for this request.
+  # @param [User] user the signed-in user
+  # @return [User | nil] the bound user, or nil if the user is not an active user with this admin's email
+  def bind_matching_user(user)
+    return unless user && user.email == email && !user.try(:disabled)
+
+    @matching_user = user
+  end
+
   # Get the current app type for the user that corresponds to this admin
   # @return [Admin::AppType | nil]
   def matching_user_app_type

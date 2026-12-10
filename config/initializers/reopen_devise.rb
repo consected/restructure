@@ -126,6 +126,26 @@ Rails.application.config.to_prepare do
     end
   end
 
+  Warden::Manager.send(:after_authentication) do |record, warden, options|
+    scope = options[:scope]
+    mismatch = case scope
+               when :admin
+                 user = warden.user(:user)
+                 user && !User.active.exists?(id: user.id, email: record.email)
+               when :user
+                 admin = warden.user(:admin)
+                 admin && !User.active.exists?(id: record.id, email: admin.email)
+               else
+                 false
+               end
+    next unless mismatch
+
+    message_key = scope == :admin ? 'admin_sign_in_user_mismatch' : 'user_sign_in_admin_mismatch'
+    message = I18n.t("devise.failure.#{message_key}")
+    warden.logout(scope)
+    throw(:warden, scope:, message:)
+  end
+
   Warden::Manager.send(:before_failure) do |env|
     # Log failed API authentication attempts
     request = Rack::Request.new(env)
