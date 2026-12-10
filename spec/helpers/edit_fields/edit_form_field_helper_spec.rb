@@ -6,6 +6,9 @@
 # - Missing general selection configs in report-backed edit fields.
 #   - Falls back to default text input and logs a warning for arbitrary-table reports.
 #   - Preserves strict missing-config error behavior for protected view-handler item types.
+# - Options method lookup: a <field>_options method supplies the option list only when the application
+#   provides it (helper_method or app/ helper), so Rails methods such as url_options do not turn a url field
+#   into an empty select.
 # - calculate_with JavaScript generation in edit_form_field_helper.rb.
 #   - javascript_tag with heredoc block must produce valid JavaScript (not HTML-encoded).
 #   - Verifies that single quotes in the heredoc are NOT html-entity-encoded to &#39;.
@@ -89,6 +92,65 @@ RSpec.describe EditFields::EditFormFieldHelper, type: :helper do
           locals:
         )
       end.to raise_error(FphsException, /general selection/i)
+    end
+  end
+
+  describe 'options method lookup for edit fields' do
+    let(:form_object_instance) do
+      instance_double(
+        'ArbitraryRecord',
+        model_data_type: :report,
+        class: double(name: 'Report::ArbitraryRecord', table_name: 'arbitrary_records'),
+        send: nil
+      )
+    end
+
+    before do
+      allow(helper).to receive(:field_options_for).and_return({})
+      allow(helper).to receive(:is_current_admin_sample?).and_return(false)
+      allow(Classification::GeneralSelection).to receive(:exists_for?).and_return(false)
+      allow(helper).to receive(:render) { |args| args[:partial] }
+    end
+
+    # Returns the partial chosen for the field, since render is stubbed to return the partial name
+    def partial_for_field(field_name)
+      helper.edit_form_field(
+        form: double('FormBuilder'),
+        field_name_sym: field_name,
+        field_name: field_name.to_s,
+        column_type: :string,
+        general_selection_name: 'arbitrary_records',
+        form_object_instance: form_object_instance,
+        form_object_item_type_us: 'arbitrary_records',
+        caption_before: {},
+        labels: {},
+        locals: { locals: {} }
+      )
+    end
+
+    it 'does not treat the Rails url_options method as an option list for a url field' do
+      expect(helper.respond_to?('url_options')).to be(true)
+
+      expect(partial_for_field(:url)).to eq 'common_templates/edit_fields/default'
+    end
+
+    it 'uses an options method declared with helper_method as the option list' do
+      helper.define_singleton_method(:status_options) { %w[open closed] }
+      allow(controller.class).to receive(:_helper_methods).and_return([:status_options])
+
+      expect(partial_for_field(:status)).to eq 'common_templates/edit_fields/respond_to_options'
+    end
+
+    it 'uses an options method defined in an application helper as the option list' do
+      helper.extend(UserPreferencesHelper)
+
+      expect(partial_for_field(:timezone)).to eq 'common_templates/edit_fields/respond_to_options'
+    end
+
+    it 'ignores an options method that is not defined under app/' do
+      helper.define_singleton_method(:colour_options) { %w[red blue] }
+
+      expect(partial_for_field(:colour)).to eq 'common_templates/edit_fields/default'
     end
   end
 

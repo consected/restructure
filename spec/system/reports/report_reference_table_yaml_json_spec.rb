@@ -1,0 +1,179 @@
+# frozen_string_literal: true
+
+# Repro for issue #1663: editing a JSON/JSONB column from YAML text in an editable report over a standard
+# ml_app table. Uses the built-in reference_data__table_data report (with the placeholder edit configuration
+# {{table_name}} / {{table_fields}}) to edit admin_action_logs, which has no dynamic definition.
+#
+# Expected: YAML typed into the code editor is stored as a Hash in the json column.
+# Actual (before the fix): the YAML text is stored as a JSON string.
+
+require 'rails_helper'
+
+describe 'report edit of reference data table with YAML json field', js: true, driver: $browser_driver do
+  include ModelSupport
+  include AdminActionsSetup
+  include FeatureSupport
+
+  before(:all) do
+    SetupHelper.feature_setup
+    create_admin
+    create_user
+    ENV['FPHS_ADMIN_SETUP'] = 'yes'
+    make_an_admin
+
+    # Reports need a user session as well as the admin session that edits admin-controlled tables.
+    # The same person is both, so give the user the admin's credentials.
+    @original_user_email = @user.email
+    @user.update_columns(email: @good_email)
+    @user.update!(password: @good_password, password_confirmation: @good_password)
+    @good_email = @user.email
+
+    # Use the built-in Table Data report, changing only its edit configuration for this example.
+    @report = Report.find_by(item_type: 'reference-data', short_name: 'table_data')
+    raise 'reference_data table_data report is not present' unless @report
+
+    @original_report_attrs = @report.attributes.slice('edit_model', 'edit_field_names')
+    @report.update_columns(edit_model: '{{table_name}}', edit_field_names: '{{table_fields}}')
+    expect(Report.find_by_id_or_resource_name('reference_data__table_data')).to eq @report
+
+    %i[view_reports edit_report_data create_report_data].each do |capability|
+      Admin::UserAccessControl.create!(app_type_id: @user.app_type_id, user: @user, current_admin: @admin,
+                                       access: :read, resource_type: :general, resource_name: capability)
+    end
+    Admin::UserAccessControl.create!(app_type_id: @user.app_type_id, user: @user, current_admin: @admin,
+                                     access: :read, resource_type: :report, resource_name: @report.alt_resource_name)
+
+    @log = Admin::AdminActionLog.create!(
+      admin_id: @admin.id,
+      item_id: @admin.id,
+      item_type: 'admin',
+      action: 'update',
+      url: '/admin/admins',
+      prev_value: { 'status' => 'original' },
+      new_value: { 'status' => 'before' }
+    )
+  end
+
+  after(:all) do
+    @report&.update_columns(@original_report_attrs)
+    Admin::AdminActionLog.where(id: @log&.id).delete_all
+    @user&.update_columns(email: @original_user_email) if @original_user_email
+  end
+
+  def report_url
+    '/reports/reference_data__table_data?schema_name=ml_app&search_attrs%5Bno_run%5D=true&table_name=admin_action_logs'
+  end
+
+  def run_report
+    login
+    admin_sign_in_with_2fa
+    visit report_url
+    finish_page_loading
+    within('#report_query_form') { click_button 'table' }
+    expect(page).to have_css('.search-status-done', wait: 10)
+    expect(page).to have_css("tr#report-item-#{@log.id}", wait: 10)
+  end
+
+  def open_edit_row(id)
+    edit_row = "tr#report-item-edit-#{id}"
+    # The results can be replaced while the page settles, which can swallow the first click on the edit button
+    3.times do
+      find("tr#report-item-#{id} .edit-entity.glyphicon-pencil").click
+      break if page.has_css?("#{edit_row} .CodeMirror", wait: 5)
+    end
+    expect(page).to have_css("#{edit_row} .CodeMirror", wait: 10)
+  end
+
+  it 'saves YAML typed into the code editor as a Hash in the json column when updating a row' do
+    run_report
+    open_edit_row(@log.id)
+
+    within("tr#report-item-edit-#{@log.id} td.report-el-edit-new_value") { find('.CodeMirror-code').click }
+    page.send_keys(:control, 'a', :backspace)
+    page.send_keys('name: Typed', :enter, 'enabled: true')
+
+    find("tr#report-item-edit-#{@log.id} button.report-edit-submit").click
+    expect(page).not_to have_css("tr#report-item-edit-#{@log.id}", wait: 10)
+
+    stored = Admin::AdminActionLog.find(@log.id).new_value
+    expect(stored).to eq('name' => 'Typed', 'enabled' => true)
+  end
+
+  it 'saves YAML typed into prev_value as a Hash in the json column when updating a row' do
+    run_report
+    open_edit_row(@log.id)
+
+    within("tr#report-item-edit-#{@log.id} td.report-el-edit-prev_value") { find('.CodeMirror-code').click }
+    page.send_keys(:control, 'a', :backspace)
+    page.send_keys('status: Previous', :enter, 'enabled: true')
+
+    find("tr#report-item-edit-#{@log.id} button.report-edit-submit").click
+    expect(page).not_to have_css("tr#report-item-edit-#{@log.id}", wait: 10)
+
+    expect(Admin::AdminActionLog.find(@log.id).prev_value).to eq('status' => 'Previous', 'enabled' => true)
+  end
+
+  it 'saves YAML typed into the code editor as a Hash in the json column when creating a row' do
+    run_report
+
+    before_ids = Admin::AdminActionLog.pluck(:id)
+    find('#report-item-new .report-new-item-btn').click
+    expect(page).to have_css('tr.report-item-edit .CodeMirror', wait: 10)
+
+    within('tr.report-item-edit') do
+      find("input[name*='[item_id]']").set(@admin.id.to_s)
+      find("input[name*='[item_type]']").set('admin')
+      find("input[name*='[action]']").set('create')
+      find("input[name*='[url]']").set('/admin/created')
+    end
+    within('tr.report-item-edit td.report-el-edit-new_value') { find('.CodeMirror-code').click }
+    page.send_keys('name: Created', :enter, 'enabled: true')
+
+    find('tr.report-item-edit button.report-edit-submit').click
+    expect(page).not_to have_css('tr.report-item-edit', wait: 10)
+
+    created = Admin::AdminActionLog.where.not(id: before_ids).order(:id).last
+    expect(created).to be_present
+    expect(created.new_value).to eq('name' => 'Created', 'enabled' => true)
+  end
+
+  it 'shows a YAML list containing markup as escaped JSON text in the row, not as HTML' do
+    run_report
+    open_edit_row(@log.id)
+
+    within("tr#report-item-edit-#{@log.id} td.report-el-edit-new_value") { find('.CodeMirror-code').click }
+    page.send_keys(:control, 'a', :backspace)
+    page.send_keys("- '<b>bold</b>'", :enter, '- plain', :enter)
+
+    find("tr#report-item-edit-#{@log.id} button.report-edit-submit").click
+    expect(page).not_to have_css("tr#report-item-edit-#{@log.id}", wait: 10)
+
+    row_cell = find("tr#report-item-#{@log.id} td[data-col-type='new_value']")
+    expect(row_cell).not_to have_css('b')
+    expect(JSON.parse(row_cell.text)).to eq(['<b>bold</b>', 'plain'])
+  end
+
+  it 'shows the saved JSON value in the row after an edit, matching the rerun' do
+    run_report
+    open_edit_row(@log.id)
+
+    within("tr#report-item-edit-#{@log.id} td.report-el-edit-new_value") { find('.CodeMirror-code').click }
+    page.send_keys(:control, 'a', :backspace)
+    page.send_keys('id: 42', :enter, 'name: Edited', :enter)
+
+    find("tr#report-item-edit-#{@log.id} button.report-edit-submit").click
+    expect(page).not_to have_css("tr#report-item-edit-#{@log.id}", wait: 10)
+
+    stored = Admin::AdminActionLog.find(@log.id).new_value
+    expect(stored).to eq('id' => 42, 'name' => 'Edited')
+    expect(JSON.parse(find("tr#report-item-#{@log.id} td[data-col-type='new_value']").text)).to eq(stored)
+
+    visit report_url
+    finish_page_loading
+    within('#report_query_form') { click_button 'table' }
+    expect(page).to have_css('.search-status-done', wait: 10)
+    expect(page).to have_css("tr#report-item-#{@log.id}", wait: 10)
+    rerun_cell = find("tr#report-item-#{@log.id} td[data-col-type='new_value']")
+    expect(JSON.parse(rerun_cell.text)).to eq(stored)
+  end
+end

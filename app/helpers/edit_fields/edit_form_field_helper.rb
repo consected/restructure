@@ -94,7 +94,7 @@ module EditFields
         end
       end
 
-      if !got && respond_to?("#{curr_field_name}_options")
+      if !got && app_defined_options_method?("#{curr_field_name}_options")
 
         got = render partial: 'common_templates/edit_fields/respond_to_options', locals: local_vars[:locals]
       end
@@ -265,6 +265,22 @@ module EditFields
     def report_form_model?(form_object_instance)
       !form_object_instance.respond_to?(:model_data_type) ||
         form_object_instance.model_data_type == :report
+    end
+
+    # Whether a <field>_options method is provided by the application, so it can supply the option list for a field.
+    # Rails has methods with the same naming pattern (for example url_options, which builds URL options), so only
+    # methods declared with helper_method or defined under app/ are accepted.
+    # @param method_name [String] for example 'status_options'
+    # @return [Boolean]
+    def app_defined_options_method?(method_name)
+      return false unless respond_to?(method_name)
+
+      declared_helper_method = controller.class.respond_to?(:_helper_methods) &&
+                               controller.class._helper_methods.include?(method_name.to_sym)
+      return true if declared_helper_method
+
+      source_file = method(method_name).source_location&.first
+      source_file.present? && source_file.start_with?(Rails.root.join('app/').to_s)
     end
   end
 end
