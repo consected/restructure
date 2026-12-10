@@ -166,11 +166,12 @@ class ReportsController < UserBaseController
   def update
     clean_secure_params
     set_report_item_admin
+    translate_report_params_to_persistable
     @report_item.force_save! if current_admin && @report_item.respond_to?(:force_save!)
     @report_item.updated_from_report! if @report_item.respond_to?(:updated_from_report!)
     if @report_item.update!(secure_params)
       refresh_updated_data
-      render json: { report_item: @report_item }
+      render json: { report_item: @report_item, json_fields: json_field_names }
     else
       logger.warn "Error updating #{@report_item}: #{@report_item.errors.inspect}"
       flash.now[:warning] = "Error updating #{@report_item}: #{error_message}"
@@ -181,10 +182,11 @@ class ReportsController < UserBaseController
 
   def create
     set_report_item_admin
+    translate_report_params_to_persistable
     @report_item.force_save! if current_admin && @report_item.respond_to?(:force_save!)
     if @report_item.save
       refresh_updated_data
-      render json: { report_item: @report_item }
+      render json: { report_item: @report_item, json_fields: json_field_names }
     else
       logger.warn "Error creating #{@report_item}: #{@report_item.errors.inspect}"
       flash.now[:warning] = "Error creating #{@report_item}: #{error_message}"
@@ -512,6 +514,27 @@ class ReportsController < UserBaseController
 
   def secure_params
     @secure_params ||= params.require(report_params_holder).permit(*permitted_params)
+  end
+
+  # Names of the json/jsonb columns of the report's edit model, so the edit response can show their values as JSON text
+  def json_field_names
+    @report_item.class.columns_hash.values.select { |column| %i[json jsonb].include?(column.type) }.map(&:name)
+  end
+
+  # Only apply translations for fields permitted for this report, so JSON columns outside its edit fields
+  # cannot be written, and remove them from mass-assignment parameters so raw YAML cannot overwrite the converted value.
+  def translate_report_params_to_persistable
+    # Forms with no editable fields submit no record params, so there is nothing to translate
+    return unless params.key?(report_params_holder)
+
+    translated = Dynamic::FieldEditAs::Handler.new(@report_item, secure_params).translate_to_persistable
+
+    translated.each do |field, value|
+      next unless secure_params.key?(field)
+
+      @report_item.send("#{field}=", value)
+      secure_params.delete(field)
+    end
   end
 
   # Resolve the report and parameterized table before authorization runs.

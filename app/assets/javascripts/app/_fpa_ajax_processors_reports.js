@@ -131,6 +131,51 @@ _fpa.postprocessors_reports = {
     }).addClass('clean-sql-formatted');
   },
 
+  // Code editor fields (textarea.code-editor, see common_templates/edit_fields/_column_type_jsonb.html.erb) need
+  // CodeMirror, which is not loaded on every page. When the edit row has any, load CodeMirror on demand and then set
+  // up each editor. The bundle and stylesheet URLs are data attributes on the row (see reports/_edit_form.html.erb).
+  setup_code_editors: function ($edit_row) {
+    var $editors = $edit_row.find('textarea.code-editor').not('.code-editor-formatted');
+    if ($editors.length === 0) return;
+
+    _fpa.postprocessors_reports.load_codemirror($edit_row.attr('data-codemirror-js'), $edit_row.attr('data-codemirror-css'))
+      .done(function () {
+        $editors.each(function () {
+          // The row may have been cancelled while CodeMirror was loading
+          if (!$.contains(document, this)) return;
+
+          var cm = CodeMirror.fromTextArea(this, {
+            lineNumbers: true,
+            lineWrapping: true,
+            mode: $(this).attr('data-code-editor-type') || 'yaml'
+          });
+          cm.setSize('100%', '20vh');
+          this.CodeMirror = cm;
+          $(this).addClass('code-editor-formatted');
+          cm.refresh();
+        });
+      })
+      .fail(function () {
+        // The textareas remain usable as plain text areas
+        console.warn('CodeMirror failed to load for report code editor fields');
+      });
+  },
+
+  // Load the CodeMirror bundle and stylesheet once, sharing the request between edit forms. $.ajax is used with
+  // cache, as in retrieve_requested_handlebars_templates, since $.getScript disables caching.
+  load_codemirror: function (js_url, css_url) {
+    if (typeof CodeMirror !== 'undefined') return $.Deferred().resolve().promise();
+
+    if (!$(`link[href="${css_url}"]`).length) {
+      $('head').append($('<link rel="stylesheet">').attr('href', css_url));
+    }
+
+    var request = _fpa.status.codemirror_load || $.ajax({ url: js_url, dataType: 'script', cache: true });
+    _fpa.status.codemirror_load = request;
+    request.fail(function () { _fpa.status.codemirror_load = null; });
+    return request;
+  },
+
   reports_result: function (block, data) {
     _fpa.postprocessors_reports.setup_clean_sql(block);
     block.removeClass('use-secure-view-on-links-setup');
@@ -393,6 +438,7 @@ _fpa.postprocessors_reports = {
       })
 
       _fpa.postprocessors.handle_report_edit_form(block, data);
+      _fpa.postprocessors_reports.setup_code_editors($edit_row);
     }, 10)
   },
 
@@ -400,6 +446,8 @@ _fpa.postprocessors_reports = {
     $('#report-edit-').html("");
     var id = data.report_item.id;
     var row = $('#report-item-' + id);
+    // Names of the json/jsonb columns, sent by the server with the saved item
+    var json_fields = data.json_fields || [];
 
     const mapping = {
       'div': 'div',
@@ -440,6 +488,13 @@ _fpa.postprocessors_reports = {
         var cell_content = data.report_item[i];
         var cell = row.find('[data-col-type="' + i + '"]').first();
 
+        // json/jsonb values (including arrays) are shown as escaped JSON text, as report results show them, so
+        // they are never inserted as HTML. jQuery's .html() with an object would also leave the cell empty.
+        var is_json = json_fields.indexOf(i) !== -1;
+        if (is_json && cell_content !== null && cell_content !== undefined) {
+          cell_content = $('<div>').text(JSON.stringify(cell_content)).html();
+        }
+
         // Show as a specific type
         var ct = cell.attr('data-col-type');
         var sa = show_as[ct];
@@ -453,10 +508,10 @@ _fpa.postprocessors_reports = {
           }
         }
 
-        // Format the cell if it is an array or show_as specifies it is tags
+        // Format the cell if it is an array or show_as specifies it is tags. JSON values are already text.
         var is_array = cell.attr('data-col-var-type') === 'Array';
         var is_tags = show_as[i] == 'tags';
-        if (orig_cell_content && (is_array || is_tags)) {
+        if (!is_json && orig_cell_content && (is_array || is_tags)) {
           var ul_class = is_tags ? 'report-result-cell-tags' : 'report-list-items'
           var $res = $(`<ul class="${ul_class}"></ul>`)
           orig_cell_content.forEach((item) => {

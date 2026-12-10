@@ -57,7 +57,7 @@ module Dynamic
       # The result uses column type for those that don't have a field_type specified
       # @return [Hash]
       def edit_as_field_types
-        fo = object_instance.option_type_config&.field_options || {}
+        fo = object_instance.try(:option_type_config)&.field_options || {}
         cols = object_instance.class.columns_hash
         field_list = object_instance.attribute_names
         field_list.to_h do |fn|
