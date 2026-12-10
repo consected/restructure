@@ -3617,6 +3617,84 @@ RSpec.describe 'Calculate conditional actions', type: :model do
     expect(res.get_this_val).to eq 'newval'
   end
 
+  it 'uses a saved previous value in a table condition value form' do
+    al_changed = create_item
+    al_changed.master_id = @al.master_id
+    al_changed.select_who = 'testselect'
+    al_changed.force_save!
+    al_changed.save!
+
+    al_changed.select_who = 'testselect-alt'
+    al_changed.save!
+
+    matching_record = create_item
+    matching_record.master_id = @al.master_id
+    matching_record.select_who = 'testselect'
+    matching_record.force_save!
+    matching_record.save!
+
+    conf = {
+      all: {
+        activity_log__player_contact_phones: {
+          select_who: { this: 'previous_value_of_select_who' },
+          id: matching_record.id
+        }
+      }
+    }
+
+    expect(ConditionalActions.new(conf, al_changed).calc_action_if).to be true
+  end
+
+  it 'uses the database value for an unsaved change in value and field-key forms' do
+    al_changed = create_item
+    al_changed.master_id = @al.master_id
+    al_changed.select_who = 'testselect'
+    al_changed.force_save!
+    al_changed.save!
+    al_changed.select_who = 'pending-change'
+
+    value_form = {
+      all: {
+        activity_log__player_contact_phones: {
+          select_who: { this: 'previous_value_of_select_who' },
+          id: al_changed.id
+        }
+      }
+    }
+    field_key_form = {
+      all: {
+        this: { previous_value_of_select_who: 'testselect' }
+      }
+    }
+
+    expect(ConditionalActions.new(value_form, al_changed).calc_action_if).to be true
+    expect(ConditionalActions.new(field_key_form, al_changed).calc_action_if).to be true
+  end
+
+  it 'returns nil when the last save did not change the attribute' do
+    al_changed = create_item
+    al_changed.master_id = @al.master_id
+    al_changed.select_who = 'testselect'
+    al_changed.force_save!
+    al_changed.save!
+    al_changed.update!(notes: 'changed separately')
+
+    conf = {
+      all: {
+        this: { previous_value_of_select_who: nil }
+      }
+    }
+
+    expect(ConditionalActions.new(conf, al_changed).calc_action_if).to be true
+  end
+
+  it 'returns nil for a new record with an unsaved change to a defaulted attribute' do
+    new_user = User.new(sign_in_count: 5)
+    reader = Object.new.extend(CalcActions::Common)
+
+    expect(reader.send(:attribute_from_instance, new_user, :previous_value_of_sign_in_count)).to be_nil
+  end
+
   context 'calculates special cases' do
     before_all do
       @junk_master = Master.create! current_user: @user

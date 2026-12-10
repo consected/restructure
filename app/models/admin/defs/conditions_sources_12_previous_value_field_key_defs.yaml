@@ -1,0 +1,10 @@
+# Pattern 12: Using a previous value as a field-key condition
+# @runnable: true
+# @instance: activity_log_changed
+# @expect: true
+
+# The field-key form compares the previous value of an attribute directly with
+# the configured value.
+all:
+  this:
+    previous_value_of_select_who: user
