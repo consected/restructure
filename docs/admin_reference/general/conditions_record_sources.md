@@ -6,7 +6,9 @@ table (a resource name such as `player_contacts`, `dynamic_model__some_tables` o
 
 Table sources are joined into a single database query. Special sources cannot be joined,
 so they are evaluated in memory against a specific record. This also means they see
-**unsaved** attribute values, which is what makes them usable during validation.
+**unsaved** attribute values, which is what makes them usable during validation. The
+exception is `previous_value_of_`: for an unsaved change it returns the value last saved
+to the database rather than the pending value.
 
 See the [conditions reference](conditions.md) for the overall syntax.
 
@@ -56,6 +58,17 @@ association's `.first` in a field comparison.
 ```yaml
 !defs(conditions_sources_3_previous_value_defs.yaml)
 ```
+
+The previous value can also be used directly as a field-key condition:
+
+```yaml
+!defs(conditions_sources_12_previous_value_field_key_defs.yaml)
+```
+
+For an unsaved edit, `previous_value_of_` returns the value last saved to the database. A record
+that has not yet been saved has no previous database value, so the result is `nil`.
+With no pending change, it returns the value from before the last save only when that save
+changed the attribute; otherwise the result is `nil`.
 
 ## The record referring to this one
 
