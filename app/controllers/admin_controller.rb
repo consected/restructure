@@ -10,6 +10,9 @@ class AdminController < ApplicationController
                 :filter_params_permitted, :filter_params_hash, :filter_params,
                 :perform_action, :perform_action_init_params, :non_column_filter_keys
 
+  # Bind the signed-in user to the admin for this request, or warn if they are different people
+  before_action :check_admin_user_matches
+
   # Ensure 2FA has been set up if required
   before_action -> { redirect_to '/admins/show_otp' if current_admin.two_factor_setup_required? }
 
@@ -62,5 +65,15 @@ class AdminController < ApplicationController
 
     raise FphsNotAuthorized,
           "Admin not authorized for #{capability_name}"
+  end
+
+  def check_admin_user_matches
+    return unless current_user
+    return if current_admin.bind_matching_user(current_user)
+
+    @admin_user_mismatch = true
+    matching_user = current_admin.matching_user
+    @app_type_switches = matching_user ? app_type_switches_for(matching_user) : []
+    flash.now[:alert] = I18n.t('devise.failure.admin_user_mismatch')
   end
 end

@@ -241,6 +241,19 @@ a {
   display: inline-block;
 }
 
+.navbar-nav > li > span.select.admin-user-mismatch {
+  display: inline-flex;
+  align-items: center;
+
+  select {
+    width: auto;
+  }
+
+  .error-mark {
+    margin-left: 8px;
+  }
+}
+
 .hide-text {
   color: rgba(255, 255, 255, 0);
 }
