@@ -82,6 +82,18 @@ RSpec.describe OptionConfigs::ReportOptions, type: :model do
     end
   end
 
+  describe 'view_options.show_all_json_as_yaml' do
+    it 'recognises the option as a shared report view option' do
+      report = @report1
+      report.options = "view_options:\n  show_all_json_as_yaml: true"
+
+      options = report.report_options
+
+      expect(options.view_options.show_all_json_as_yaml).to be(true)
+      expect(options.config_errors).to be_empty
+    end
+  end
+
   describe 'legacy result_handlers validation' do
     it 'allows array values and rejects non-arrays with the legacy save error' do
       report = @report1

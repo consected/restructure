@@ -35,6 +35,7 @@ module ReportResults
         'tags' => 'div',
         'choice_label' => 'div',
         'iframe' => 'div',
+        'yaml' => nil,
         'filestore_view' => nil
       }
 
@@ -120,8 +121,7 @@ module ReportResults
     def cell_content_for_options
       return unless cell_content.present?
 
-      opts = cell_content
-      opts = JSON.parse(cell_content) if cell_content.is_a? String
+      opts = parsed_json_content
 
       opts = case opts
              when Hash
@@ -142,13 +142,37 @@ module ReportResults
     end
 
     #
+    # Show JSON Hash and Array values as YAML in a read-only CodeMirror editor. Other values, or JSON text that does
+    # not parse, are shown as escaped text.
+    def cell_content_for_yaml
+      yaml = Dynamic::FieldEditAs::ColTypeJson.display_value(parsed_json_content)
+      return html_escape(cell_content) if yaml.blank?
+
+      helpers = ActionController::Base.helpers
+      helpers.content_tag(:div, class: 'report-yaml') do
+        helpers.content_tag(
+          :textarea,
+          yaml,
+          class: 'report-yaml__editor',
+          data: {
+            code_editor_type: 'yaml',
+            read_only: true,
+            codemirror_js: helpers.javascript_path('codemirror_sql'),
+            codemirror_css: helpers.stylesheet_path('codemirror_sql')
+          }
+        )
+      end
+    rescue JSON::ParserError
+      html_escape cell_content
+    end
+
+    #
     # Display a list (array) of either individual values or hashes
     # We expect options to be an Array, but if it is a String we'll assume it is JSON
     def cell_content_for_list
       return unless cell_content.present?
 
-      list = cell_content
-      list = JSON.parse(cell_content) if cell_content.is_a? String
+      list = parsed_json_content
 
       return cell_content unless list.is_a? Array
 
@@ -377,6 +401,14 @@ module ReportResults
     end
 
     private
+
+    # JSON text (such as a json column value as a String) is parsed; other values are returned as they are.
+    # Used by the options, list and yaml show_as handling, so JSON text is handled the same way in each.
+    def parsed_json_content
+      return cell_content unless cell_content.is_a? String
+
+      JSON.parse(cell_content)
+    end
 
     def inner_content_hash(content)
       return unless content

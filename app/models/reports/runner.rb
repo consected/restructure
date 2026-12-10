@@ -47,8 +47,9 @@ module Reports
 
         begin
           self.results = connection.execute(sql)
-          # Set the type_map to handle JSON correctly
-          results.type_map = type_map
+          # Set the type_map to handle JSON correctly. The column map gives a decoder for each column, so column types
+          # are right for results of any size.
+          results.type_map = type_map.build_column_map(results)
         rescue StandardError => e
           Rails.logger.warn "Failed to run sql: #{e.inspect}.\n#{sql}"
           msg = 'Failed to run query.'

@@ -131,14 +131,15 @@ _fpa.postprocessors_reports = {
     }).addClass('clean-sql-formatted');
   },
 
-  // Code editor fields (textarea.code-editor, see common_templates/edit_fields/_column_type_jsonb.html.erb) need
-  // CodeMirror, which is not loaded on every page. When the edit row has any, load CodeMirror on demand and then set
-  // up each editor. The bundle and stylesheet URLs are data attributes on the row (see reports/_edit_form.html.erb).
-  setup_code_editors: function ($edit_row) {
-    var $editors = $edit_row.find('textarea.code-editor').not('.code-editor-formatted');
+  // Code editor fields and read-only YAML result fields need CodeMirror, which is not loaded on every page. Load it
+  // on demand and then set up each editor. The bundle and stylesheet URLs are data attributes on the editor or row.
+  setup_code_editors: function ($container) {
+    var $editors = $container.find('textarea.code-editor, textarea.report-yaml__editor').not('.code-editor-formatted');
     if ($editors.length === 0) return;
 
-    _fpa.postprocessors_reports.load_codemirror($edit_row.attr('data-codemirror-js'), $edit_row.attr('data-codemirror-css'))
+    var js_url = $editors.first().attr('data-codemirror-js') || $container.attr('data-codemirror-js');
+    var css_url = $editors.first().attr('data-codemirror-css') || $container.attr('data-codemirror-css');
+    _fpa.postprocessors_reports.load_codemirror(js_url, css_url)
       .done(function () {
         $editors.each(function () {
           // The row may have been cancelled while CodeMirror was loading
@@ -147,7 +148,8 @@ _fpa.postprocessors_reports = {
           var cm = CodeMirror.fromTextArea(this, {
             lineNumbers: true,
             lineWrapping: true,
-            mode: $(this).attr('data-code-editor-type') || 'yaml'
+            mode: $(this).attr('data-code-editor-type') || 'yaml',
+            readOnly: $(this).attr('data-read-only') === 'true'
           });
           cm.setSize('100%', '20vh');
           this.CodeMirror = cm;
@@ -178,7 +180,8 @@ _fpa.postprocessors_reports = {
 
   reports_result: function (block, data) {
     _fpa.postprocessors_reports.setup_clean_sql(block);
-    block.removeClass('use-secure-view-on-links-setup');
+    // Read-only YAML result editors need CodeMirror, which is loaded on demand the first time a result is shown
+    _fpa.postprocessors_reports.setup_code_editors(block);
     _fpa.form_utils.setup_secure_view_links(block);
     if (data) {
       // Update the search form results count bar manually
@@ -442,12 +445,17 @@ _fpa.postprocessors_reports = {
     }, 10)
   },
 
+  // Replaces the cells of an edited row (or adds the saved row for a new item) with the values from the server. Cells
+  // listed in cell_html are inserted as the server rendered them (YAML editors and checkboxes); other cells are shown as
+  // escaped text or with their show_as. The YAML editors are set up once the row is shown.
   edit_report_result: function (block, data) {
     $('#report-edit-').html("");
     var id = data.report_item.id;
     var row = $('#report-item-' + id);
     // Names of the json/jsonb columns, sent by the server with the saved item
     var json_fields = data.json_fields || [];
+    // HTML for cells that the server renders as YAML or checkboxes, keyed by column name
+    var cell_html = data.cell_html || {};
 
     const mapping = {
       'div': 'div',
@@ -485,8 +493,15 @@ _fpa.postprocessors_reports = {
 
     for (var i in data.report_item) {
       if (data.report_item.hasOwnProperty(i)) {
-        var cell_content = data.report_item[i];
         var cell = row.find('[data-col-type="' + i + '"]').first();
+
+        // Cells shown as YAML or checkboxes are rendered by the server, the same way as the results table
+        if (cell_html[i] !== undefined) {
+          cell.html(cell_html[i]);
+          continue;
+        }
+
+        var cell_content = data.report_item[i];
 
         // json/jsonb values (including arrays) are shown as escaped JSON text, as report results show them, so
         // they are never inserted as HTML. jQuery's .html() with an object would also leave the cell empty.
@@ -539,6 +554,7 @@ _fpa.postprocessors_reports = {
       row.find('.td-time-formatted').removeClass('td-time-formatted');
       row.find('.td-date-formatted').removeClass('td-date-formatted');
       _fpa.postprocessors_reports.report_format_result_cells(row, data);
+      _fpa.postprocessors_reports.setup_code_editors(row);
       row.find('td').removeClass('report-el-was-from-new');
       row.removeClass('use-secure-view-on-links-setup');
       _fpa.form_utils.setup_secure_view_links(row);

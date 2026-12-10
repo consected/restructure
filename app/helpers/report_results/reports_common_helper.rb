@@ -47,6 +47,16 @@ module ReportResults
       @col_hide[col_name]
     end
 
+    # Sets the column's automatic show_as (checkbox or yaml) for this cell's value. ||= keeps any show_as already set,
+    # such as an explicit column_options.show_as.
+    # Report helpers intentionally share rendering state assigned by the controller.
+    # rubocop:disable-next Rails/HelperInstanceVariable
+    def set_automatic_result_cell_show_as(field_num, content)
+      col_name = report_column_name(field_num)
+      automatic = Reports::AutomaticShowAs.for_value(@view_options, @column_types[field_num], content)
+      @show_as[col_name] ||= automatic if automatic
+    end
+
     def report_column_name(field_num)
       @results.fields[field_num]
     end
