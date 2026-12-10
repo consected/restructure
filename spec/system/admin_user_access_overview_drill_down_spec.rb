@@ -205,6 +205,7 @@ describe 'User Access Overview drill-down links', type: :system do
       # Override the admin-only login: cross-perspective tests require
       # a regular user with view_reports access to load report pages.
       Capybara.reset_sessions!
+      Warden.test_reset!
       change_setting('TwoFactorAuthDisabledForUser', true)
       login_as(@report_user, scope: :user)
     end

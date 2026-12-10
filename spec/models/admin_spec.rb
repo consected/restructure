@@ -255,6 +255,31 @@ describe Admin do
     end
   end
 
+  describe '#bind_matching_user' do
+    before do
+      @matching_user = User.find_by(email: @good_email) || create_user(email: @good_email)[0]
+      @matching_user.update!(disabled: false, current_admin: @admin)
+    end
+
+    it 'does not bind a signed-in user whose email differs from the admin, or who is disabled' do
+      other_user, = create_user(email: "other-#{SecureRandom.hex(6)}@testing.com")
+      @matching_user.update!(disabled: true, current_admin: @admin)
+
+      expect(@admin.bind_matching_user(other_user)).to be_nil
+      expect(@admin.bind_matching_user(@matching_user)).to be_nil
+      expect(@admin.bind_matching_user(nil)).to be_nil
+    end
+
+    it 'binds the signed-in user over a stale memoized matching_user when the emails match' do
+      stale = @admin.matching_user
+      signed_in = User.find(@matching_user.id)
+
+      expect(@admin.bind_matching_user(signed_in)).to be(signed_in)
+      expect(@admin.matching_user).to be(signed_in)
+      expect(@admin.matching_user).not_to be(stale)
+    end
+  end
+
   after :all do
     ENV['FPHS_ADMIN_SETUP'] = 'yes'
   end

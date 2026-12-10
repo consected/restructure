@@ -152,9 +152,7 @@ module NavHandler
   def setup_user_sub_nav(user_sub)
     return unless current_user
 
-    @app_type_switches = current_user.accessible_app_types
-                                     .map { |m| [m.label, m.id] }
-                                     .sort { |a, b| a.first <=> b.first }
+    @app_type_switches = app_type_switches_for(current_user)
 
     user_sub << { label: 'user profile', url: '/user_profile' }
     user_sub << { label: 'notifications', url: '/reports/user__my_notifications' }
@@ -162,6 +160,15 @@ module NavHandler
                   extras: { 'data-do-action' => 'user-change-password' } }
     user_sub << { label: 'logout', url: '/users/sign_out',
                   extras: { method: :delete, 'data-do-action' => 'user-logout' } }
+  end
+
+  # The app types a user can switch to, as [label, id] pairs sorted by label
+  # @param [User] user
+  # @return [Array<Array>]
+  def app_type_switches_for(user)
+    user.accessible_app_types
+        .map { |m| [m.label, m.id] }
+        .sort { |a, b| a.first <=> b.first }
   end
 
   #

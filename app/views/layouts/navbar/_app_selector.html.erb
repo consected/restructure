@@ -1,3 +1,17 @@
+<% if @admin_user_mismatch %>
+<span class="select admin-user-mismatch">
+  <%= select_tag :use_app_type,
+        options_for_select(@app_type_switches, selected: current_admin.matching_user&.app_type_id),
+        id: 'use_app_type_select',
+        disabled: true,
+        class: 'has-value attached-has-value form-control input-sm ff'
+  %>
+  <i class="glyphicon glyphicon-alert error-mark"
+      data-toggle="popover"
+      data-trigger="click hover"
+      data-content="<%= t('devise.failure.admin_user_app_type_mismatch') %>"></i>
+</span>
+<% else %>
 <span class="select">
   <%= select_tag :use_app_type, 
         options_for_select( @app_type_switches, selected: current_user.app_type_id), 
@@ -6,3 +20,4 @@
         class: 'has-value attached-has-value form-control input-sm ff' 
   %>
 </span>
+<% end %>
