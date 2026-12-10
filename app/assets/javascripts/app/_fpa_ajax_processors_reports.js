@@ -446,6 +446,8 @@ _fpa.postprocessors_reports = {
     $('#report-edit-').html("");
     var id = data.report_item.id;
     var row = $('#report-item-' + id);
+    // Names of the json/jsonb columns, sent by the server with the saved item
+    var json_fields = data.json_fields || [];
 
     const mapping = {
       'div': 'div',
@@ -486,6 +488,13 @@ _fpa.postprocessors_reports = {
         var cell_content = data.report_item[i];
         var cell = row.find('[data-col-type="' + i + '"]').first();
 
+        // json/jsonb values (including arrays) are shown as escaped JSON text, as report results show them, so
+        // they are never inserted as HTML. jQuery's .html() with an object would also leave the cell empty.
+        var is_json = json_fields.indexOf(i) !== -1;
+        if (is_json && cell_content !== null && cell_content !== undefined) {
+          cell_content = $('<div>').text(JSON.stringify(cell_content)).html();
+        }
+
         // Show as a specific type
         var ct = cell.attr('data-col-type');
         var sa = show_as[ct];
@@ -499,10 +508,10 @@ _fpa.postprocessors_reports = {
           }
         }
 
-        // Format the cell if it is an array or show_as specifies it is tags
+        // Format the cell if it is an array or show_as specifies it is tags. JSON values are already text.
         var is_array = cell.attr('data-col-var-type') === 'Array';
         var is_tags = show_as[i] == 'tags';
-        if (orig_cell_content && (is_array || is_tags)) {
+        if (!is_json && orig_cell_content && (is_array || is_tags)) {
           var ul_class = is_tags ? 'report-result-cell-tags' : 'report-list-items'
           var $res = $(`<ul class="${ul_class}"></ul>`)
           orig_cell_content.forEach((item) => {
