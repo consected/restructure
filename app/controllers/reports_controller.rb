@@ -6,7 +6,10 @@ class ReportsController < UserBaseController
   before_action :authenticate_user_or_admin!
   before_action :index_authorized?, only: [:index]
   before_action :setup_report, only: [:show]
-  before_action :set_editable_instance_from_id, only: %i[edit update new create]
+  before_action :setup_editable_report, only: %i[edit update new create]
+  before_action :authorize_report_edit, only: %i[edit update]
+  before_action :authorize_report_create, only: %i[new create]
+  before_action :set_editable_instance_from_id, only: %i[edit update]
   before_action :set_instance_from_build, only: %i[new create]
   before_action :set_master_and_user, only: %i[create update]
   after_action :clear_results, only: %i[show run]
@@ -52,7 +55,7 @@ class ReportsController < UserBaseController
 
   # Run report
   def show
-    return not_authorized unless @report.can_access?(current_user) || current_admin
+    return not_authorized unless current_admin || @report.can_access?(current_user)
 
     @results_target = 'master_results_block'
 
@@ -161,9 +164,8 @@ class ReportsController < UserBaseController
   end
 
   def update
-    return not_authorized unless @report.editable_data?
-
     clean_secure_params
+    set_report_item_admin
     @report_item.force_save! if current_admin && @report_item.respond_to?(:force_save!)
     @report_item.updated_from_report! if @report_item.respond_to?(:updated_from_report!)
     if @report_item.update!(secure_params)
@@ -178,6 +180,7 @@ class ReportsController < UserBaseController
   end
 
   def create
+    set_report_item_admin
     @report_item.force_save! if current_admin && @report_item.respond_to?(:force_save!)
     if @report_item.save
       refresh_updated_data
@@ -191,7 +194,7 @@ class ReportsController < UserBaseController
 
   def add_to_list
     atl_params = params[:add_to_list]
-    list = Reports::ReportList.setup atl_params[:list_name], atl_params[:items], current_user, current_admin
+    list = Reports::ReportList.setup atl_params[:list_name], atl_params[:items], current_user
 
     n = list.add_items_to_list
 
@@ -201,7 +204,7 @@ class ReportsController < UserBaseController
 
   def update_list
     atl_params = params[:update_list]
-    list = Reports::ReportList.setup atl_params[:list_name], atl_params[:items], current_user, current_admin
+    list = Reports::ReportList.setup atl_params[:list_name], atl_params[:items], current_user
 
     n = list.update_items_in_list
 
@@ -211,7 +214,7 @@ class ReportsController < UserBaseController
 
   def remove_from_list
     atl_params = params[:remove_from_list]
-    list = Reports::ReportList.setup atl_params[:list_name], atl_params[:items], current_user, current_admin
+    list = Reports::ReportList.setup atl_params[:list_name], atl_params[:items], current_user
 
     ids = list.remove_items_from_list
     n = ids.length
@@ -244,13 +247,14 @@ class ReportsController < UserBaseController
       end
 
       @master.current_user = current_user if @master
-    elsif @report_item.respond_to? :current_user
-      @report_item.current_user = current_user
-    elsif @report_item.respond_to? :user_id
-      @report_item.user_id = current_user.id
     end
 
-    @report_item.current_user = current_user if @report_item.respond_to? :current_user=
+    if @report_item.respond_to?(:current_user=) &&
+       (@report_item.new_record? || @report_item.class < HandlesUserBase)
+      @report_item.current_user = current_user
+    end
+
+    write_forced_report_item_user
   end
 
   def set_instance_from_build
@@ -286,7 +290,7 @@ class ReportsController < UserBaseController
 
     return unless table_name && schema_name
 
-    unless current_user.can?(:view_data_reference) || current_admin
+    unless current_admin || current_user.can?(:view_data_reference)
       self.failed = true
       not_authorized
       return
@@ -403,6 +407,83 @@ class ReportsController < UserBaseController
 
   ### For editable reports
 
+  # Halt the request unless the current identity may edit the resolved report target.
+  # @return [void]
+  def authorize_report_edit
+    return if report_edit_authorized?
+
+    not_authorized
+  end
+
+  # Halt the request unless the current identity may create a resolved report target.
+  # @return [void]
+  def authorize_report_create
+    return if report_create_authorized?
+
+    not_authorized
+  end
+
+  # Check edit access for the current report and its resolved edit model.
+  # @return [Boolean]
+  def report_edit_authorized?
+    return false unless @report.editable_data? && report_model
+
+    if current_admin
+      admin_can_manage_report_admin_tables? || !@report.edit_model_requires_admin?
+    else
+      @report.can_access?(current_user) &&
+        !@report.edit_model_requires_admin? &&
+        current_user.can?(:edit_report_data)
+    end
+  end
+
+  # Check create access for the current report and its resolved edit model.
+  # @return [Boolean]
+  def report_create_authorized?
+    return false unless @report.creatable_data? && report_model
+
+    if current_admin
+      admin_can_manage_report_admin_tables? ||
+        !@report.edit_model_requires_admin? ||
+        @report.edit_model_allows_restricted_admin_create?
+    else
+      @report.can_access?(current_user) &&
+        current_user.can?(:create_report_data) &&
+        (!@report.edit_model_requires_admin? || @report.edit_model_allows_restricted_admin_create?)
+    end
+  end
+
+  # Whether the current admin is unrestricted or has the report admin-table capability.
+  # @return [Boolean]
+  def admin_can_manage_report_admin_tables?
+    current_admin&.can_admin?(:reports_edit_admin_tables)
+  end
+
+  # Set the acting admin or directly stamp admin_id when the target requires it.
+  # @return [void]
+  def set_report_item_admin
+    return unless admin_can_manage_report_admin_tables?
+
+    if @report_item.class < AdminHandler && @report_item.respond_to?(:current_admin=)
+      @report_item.current_admin = current_admin
+    elsif @report_item.has_attribute?(:admin_id)
+      @report_item.write_attribute(:admin_id, current_admin.id)
+    end
+  end
+
+  # Attribute a new user-backed record, or a raw report update, to the authenticated user.
+  # This is required because force_save! bypasses HandlesUserBase ownership callbacks.
+  # @return [void]
+  def write_forced_report_item_user
+    raw_report_model = @report_item.class < ReportBase
+    handled_user_model = @report_item.class < HandlesUserBase && @report_item.new_record?
+    return unless raw_report_model || handled_user_model
+    return if @report_item.class < AdminHandler
+    return unless @report_item.has_attribute?(:user_id)
+
+    @report_item.write_attribute(:user_id, current_user.id)
+  end
+
   def permitted_params
     @permitted_params = @report.edit_fields
 
@@ -433,12 +514,18 @@ class ReportsController < UserBaseController
     @secure_params ||= params.require(report_params_holder).permit(*permitted_params)
   end
 
-  def set_editable_instance_from_id
+  # Resolve the report and parameterized table before authorization runs.
+  # @return [void]
+  def setup_editable_report
     id = params[:report_id]
     setup_report id
 
     @report.substitute_table_name_and_fields(params)
+  end
 
+  # Load the requested editable item only after report authorization has succeeded.
+  # @return [void]
+  def set_editable_instance_from_id
     return if params[:id] == 'cancel' || params[:id].blank?
 
     id = params[:id]

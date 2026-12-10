@@ -37,6 +37,7 @@ class Admin::ManageAdminsController < AdminController
     redcap
     reference_data
     reports
+    reports_edit_admin_tables
     role_descriptions
     server_info
     sub_processes

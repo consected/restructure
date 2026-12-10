@@ -68,26 +68,29 @@ module Reports
     attr_accessor :list_name, :list_id, :source_type, :full_source_type_name,
                   :item_ids_in_list, :items,
                   :new_item_ids, :removed_item_ids,
-                  :current_user, :current_admin,
+                  :current_user,
                   :list_on_attr
 
-    def self.setup(list_name, items_text, current_user, current_admin = nil)
+    # Build and initialize a report list for the authenticated user.
+    # @param list_name [String] list model resource name
+    # @param items_text [Array<String>] serialized report list selections
+    # @param current_user [User] authenticated user whose permissions and ownership apply
+    # @return [Reports::ReportList]
+    def self.setup(list_name, items_text, current_user)
       obj = new
-      obj.setup list_name, items_text, current_user, current_admin
+      obj.setup list_name, items_text, current_user
       obj
     end
 
     #
     # Used to set up a report list for processing new user selections, in preparation to
     # add to list, update list or remove items from list
-    # @param [String] list_name - model name for list of user selections
-    # @param [String] items_text - JSON text array of items to be processed for the list
-    # @param [User] current_user
-    # @param [Admin] current_admin (optional) - allows access to all admins
+    # @param list_name [String] list model resource name
+    # @param items_text [Array<String>] serialized report list selections
+    # @param current_user [User] authenticated user whose permissions and ownership apply
     # @return [Reports::ReportList] returns self
-    def setup(list_name, items_text, current_user, current_admin = nil)
+    def setup(list_name, items_text, current_user)
       self.current_user = current_user
-      self.current_admin = current_admin
       self.list_name = list_name
       return unless authorized? == true
 
@@ -208,7 +211,6 @@ module Reports
     protected
 
     def authorized?
-      return true if current_admin
       return true if current_user.can?(:view_report_not_list) || current_user.can?(:view_reports)
 
       raise FphsException, 'not authorized'
