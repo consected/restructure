@@ -65,10 +65,18 @@ class PagesController < ApplicationController
 
     # Keep the legacy key for template URL/ETag rotation; extra rotations there are harmless.
     template_cache_version_key = helpers.partial_cache_key(:master__search_results_template)
-    etag = Digest::SHA256.hexdigest(template_cache_version_key)
+    # The body embeds the session's CSP nonce, so the browser must not reuse it for another sign-in (issue #1660).
+    # The client adds its session key (_fpa.template_config_session_key) to the URL as `s`, giving each session its
+    # own URL and ETag. `s` is only trusted when it starts with this session's salt, so a missing or foreign `s` is
+    # never browser cached. (The template_config endpoints use `s` purely as a cache buster and do not validate it.)
+    session_salt = session[:template_config_salt]
+    session_key = params[:s]
+    valid_session_key = session_salt.present? && session_key.is_a?(String) &&
+                        session_key.start_with?("#{session_salt}.")
+    etag = Digest::SHA256.hexdigest([template_cache_version_key, session_key].to_json)
     if current_user
       current_version = helpers.template_version
-      if params[:id].present? && params[:id] == current_version
+      if params[:id].present? && params[:id] == current_version && valid_session_key
         if params[:rebuild] == 'true'
           Rails.cache.delete(helpers.master_templates_skeleton_cache_key)
           prevent_cache

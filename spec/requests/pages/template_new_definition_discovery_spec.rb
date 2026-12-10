@@ -10,6 +10,7 @@ RSpec.describe 'Pages template discovery for new dynamic definitions', type: :re
   include ModelSupport
   include DynamicModelSupport
   include CacheKeyMemoizationSupport
+  include TemplateSessionSupport
 
   before(:all) do
     @previous_allow_dynamic_migrations = Settings::AllowDynamicMigrations
@@ -297,7 +298,7 @@ RSpec.describe 'Pages template discovery for new dynamic definitions', type: :re
 
   def page_template_text(template_id: 'test', clean_compiled_output: true, headers: {})
     HandlebarsPrecompiler.cleanup_compiled_output if clean_compiled_output
-    get "/pages/#{template_id}/template", headers: headers
+    get template_request_url(template_id), headers: headers
     expect(response).to have_http_status(:ok)
 
     text = +response.body

@@ -10,6 +10,7 @@ describe('_fpa template recovery', function () {
 
   beforeEach(function () {
     _fpa.state.template_version = 'current-template-token';
+    spyOn(_fpa, 'template_config_session_key').and.returnValue('salt.session-hash');
     _fpa.status = _fpa.status || {};
     _fpa.status.pending_template_retrieves = 0;
     _fpa.status.template_rebuild_attempted = false;
@@ -44,10 +45,29 @@ describe('_fpa template recovery', function () {
     _fpa.load_template_version('current-template-token', 'test', true);
 
     expect($.get).toHaveBeenCalledWith({
-      url: '/pages/current-template-token/template?rebuild=true',
+      url: '/pages/current-template-token/template?s=salt.session-hash&rebuild=true',
       cache: false
     });
     expect(_fpa.status.pending_template_retrieves).toBe(1);
+  });
+
+  it('includes the session key when loading the current template version', function () {
+    _fpa.load_template_version('current-template-token', 'test');
+
+    expect($.get).toHaveBeenCalledWith({
+      url: '/pages/current-template-token/template?s=salt.session-hash',
+      cache: true
+    });
+  });
+
+  it('omits the session parameter when no session key is available', function () {
+    _fpa.template_config_session_key.and.returnValue('');
+    _fpa.load_template_version('current-template-token', 'test', true);
+
+    expect($.get).toHaveBeenCalledWith({
+      url: '/pages/current-template-token/template?rebuild=true',
+      cache: false
+    });
   });
 
   it('requests one rebuild when the outer template response fails', function () {
@@ -55,7 +75,7 @@ describe('_fpa template recovery', function () {
     templateDeferred.reject({}, 'error', 'Internal Server Error');
 
     expect($.get.calls.argsFor(1)[0]).toEqual({
-      url: '/pages/current-template-token/template?rebuild=true',
+      url: '/pages/current-template-token/template?s=salt.session-hash&rebuild=true',
       cache: false
     });
     expect(_fpa.status.template_rebuild_attempted).toBe(true);
