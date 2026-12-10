@@ -13,4 +13,5 @@ Administration is provided in [Dynamic Models](/admin/dynamic_models)
 ## Contents
 
 - [Detailed Options](detailed_options.md)
+- [Batch Triggers](../general/batch_trigger.md)
 - [Form Field Types](../general/field_types.md)

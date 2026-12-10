@@ -94,4 +94,31 @@ RSpec.describe 'ExtraOptionConfigs::BatchTrigger', type: :model do
       expect(eo.batch_trigger[:on_record]).to eq(action: 'process')
     end
   end
+
+  # The documented pattern files in app/models/admin/defs are copied by users, so each must
+  # parse with both its _configurations schedule and its batch_trigger task list intact.
+  describe 'documented batch trigger patterns' do
+    {
+      'standard table' => 'extra_options_batch_trigger_pattern_1_standard_table_defs.yaml',
+      'view_sql' => 'extra_options_batch_trigger_pattern_2_view_sql_defs.yaml'
+    }.each do |label, filename|
+      context "#{label} pattern (#{filename})" do
+        let(:yaml) { File.read(Rails.root.join('app/models/admin/defs', filename)) }
+
+        it 'parses the schedule in _configurations without configuration errors or warnings' do
+          config_for(yaml)
+          expect(@dm.configurations.config_errors).to be_empty
+          expect(@dm.configurations.config_warnings).to be_empty
+          expect(@dm.configurations.dig(:batch_trigger, :frequency)).to be_present
+        end
+
+        it 'parses the batch_trigger task list without configuration errors or warnings' do
+          eo = config_for(yaml)
+          expect(eo.batch_trigger.config_errors).to be_empty
+          expect(eo.batch_trigger.config_warnings).to be_empty
+          expect(eo.batch_trigger[:on_record]).to be_present
+        end
+      end
+    end
+  end
 end

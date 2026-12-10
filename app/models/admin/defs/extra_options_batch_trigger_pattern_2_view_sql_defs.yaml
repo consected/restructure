@@ -1,0 +1,31 @@
+# Pattern 2: view_sql - the view selects the players needing a phone contact, and the task logs a {{field}} message for each
+_configurations:
+  view_sql: |
+    select
+      pi.id,
+      pi.master_id,
+      pi.first_name,
+      pi.last_name,
+      (select count(*) from player_contacts pc
+        where pc.master_id = pi.master_id and pc.rec_type = 'phone') as phone_count
+    from player_infos pi
+    inner join masters m on m.id = pi.master_id
+    where pi.first_name is not null
+  batch_trigger:
+    frequency: 1 hour
+    limit: 50
+    if:
+      all:
+        this:
+          phone_count: 0
+default:
+  label: Missing phone contact
+  fields:
+    - first_name
+    - last_name
+    - phone_count
+  batch_trigger:
+    on_record:
+      log:
+        message: 'No phone contact for {{first_name}} {{last_name}} (master {{master_id}})'
+        severity: warn
