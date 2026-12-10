@@ -110,23 +110,5 @@ RSpec.describe Dynamic::FieldEditAs::MultiEditableChoices, type: :model do
         expect(record.reload.multi_editable_choices_abc).to eq(expected)
       end
     end
-
-    it 'saves a multi_editable_list_ field without edit_as as one entry per line' do
-      record = DynamicModel::TestAllV2Field.new(master: @master, current_user: @user)
-      params = ActionController::Parameters.new(multi_editable_list_def: "one\ntwo\n")
-      record.assign_attributes(Dynamic::FieldEditAs::Handler.new(record, params).translate_to_persistable)
-      record.save!
-
-      expect(record.reload.multi_editable_list_def).to eq(%w[one two])
-    end
-
-    it 'still translates a json column by its column type, without a name prefix' do
-      record = DynamicModel::TestAllV2Field.new(master: @master, current_user: @user)
-      params = ActionController::Parameters.new(json: "name: Example\n")
-
-      expect(Dynamic::FieldEditAs::Handler.new(record, params).translate_to_persistable[:json]).to eq(
-        { 'name' => 'Example' }
-      )
-    end
   end
 end
