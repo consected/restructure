@@ -32,6 +32,12 @@ class PrewarmController < ApplicationController
   end
   helper_method :current_admin
 
+  # The renderer bypasses CSP middleware, so give nonce-enabled tags a value for cache normalization.
+  def content_security_policy_nonce
+    @content_security_policy_nonce ||= SecureRandom.base64(16)
+  end
+  helper_method :content_security_policy_nonce
+
   def user_signed_in?
     self.class.prewarm_user.present?
   end

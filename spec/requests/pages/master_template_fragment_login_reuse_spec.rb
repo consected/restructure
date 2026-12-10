@@ -10,6 +10,7 @@ RSpec.describe 'Master template fragment reuse across user logins', type: :reque
   include CacheKeyMemoizationSupport
   include ModelSupport
   include MasterSupport
+  include TemplateSessionSupport
 
   before(:all) do
     @admin, = create_admin
@@ -48,7 +49,7 @@ RSpec.describe 'Master template fragment reuse across user logins', type: :reque
     end
 
     render_counts << 0
-    get "/pages/#{first_token}/template"
+    get template_request_url(first_token)
     expect(response).to have_http_status(:ok)
 
     sign_out :user
@@ -57,7 +58,7 @@ RSpec.describe 'Master template fragment reuse across user logins', type: :reque
     second_token = Digest::SHA256.hexdigest(helper.partial_cache_key(:loaded, force_user_or_admin: @user))
 
     render_counts << 0
-    get "/pages/#{second_token}/template"
+    get template_request_url(second_token)
     expect(response).to have_http_status(:ok)
 
     expect(second_token).to eq(first_token)
@@ -80,7 +81,7 @@ RSpec.describe 'Master template fragment reuse across user logins', type: :reque
     end
 
     render_counts << 0
-    get "/pages/#{token}/template"
+    get template_request_url(token)
     expect(response).to have_http_status(:ok)
 
     sign_out :user
@@ -89,7 +90,7 @@ RSpec.describe 'Master template fragment reuse across user logins', type: :reque
     bust_fragment_cache! # Simulates the cache miss caused by the former login-scoped key.
 
     render_counts << 0
-    get "/pages/#{token}/template"
+    get template_request_url(token)
     expect(response).to have_http_status(:ok)
 
     expect(render_counts).to eq([1, 1])

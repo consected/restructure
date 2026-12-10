@@ -35,6 +35,7 @@ require 'rails_helper'
 
 RSpec.describe 'PagesController#template app-type-switch race (issue #1287)', type: :request do
   include ModelSupport
+  include TemplateSessionSupport
 
   before(:each) do
     @admin, = create_admin
@@ -107,7 +108,7 @@ RSpec.describe 'PagesController#template app-type-switch race (issue #1287)', ty
     it 'returns private one-hour Cache-Control without immutable for the current token' do
       token_a = embedded_template_version
 
-      get "/pages/#{token_a}/template"
+      get template_request_url(token_a)
 
       expect(response).to have_http_status(:ok)
       expect(response.headers['Cache-Control']).to include('private')
@@ -123,6 +124,7 @@ RSpec.describe 'PagesController#template app-type-switch race (issue #1287)', ty
       # template_version = SHA256(partial_cache_key(:loaded)) includes app_type_a.id,
       # userrole, uac, item_updates, and server_cache_version.
       token_a = embedded_template_version
+      token_a_session_key = template_session_key
       expect(token_a).to be_present
 
       # Step 2: simulate an app-type switch in another tab (or AppTypeChange).
@@ -135,7 +137,7 @@ RSpec.describe 'PagesController#template app-type-switch race (issue #1287)', ty
       # Step 3: the deferred fetch fires with V_A.  The server now reloads the
       # user (app_type_b.id), recomputes template_version → V_B ≠ V_A, and must
       # call prevent_cache instead of applying the normal one-hour cache headers.
-      get "/pages/#{token_a}/template"
+      get template_request_url(token_a, session_key: token_a_session_key)
 
       expect(response).to have_http_status(:ok)
       cache_control = response.headers['Cache-Control']

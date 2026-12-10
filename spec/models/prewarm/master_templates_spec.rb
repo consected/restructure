@@ -92,6 +92,9 @@ RSpec.describe Prewarm::MasterTemplates do
     described_class.render_for(@user, @app_type)
 
     expect(Rails.cache.exist?(fragment_cache_key)).to be true
+    cached_fragment = Rails.cache.read(fragment_cache_key)
+    expect(cached_fragment).to include(MasterTemplates::NonceStamp::PLACEHOLDER)
+    expect(cached_fragment).not_to match(/nonce="(?!#{Regexp.escape(MasterTemplates::NonceStamp::PLACEHOLDER)}).*?"/)
   ensure
     Rails.cache.delete(fragment_cache_key) if fragment_cache_key
     Rails.configuration.action_controller.perform_caching = previous_caching

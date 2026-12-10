@@ -38,6 +38,7 @@ RSpec.describe 'Cost of revalidating pages#template instead of caching it immuta
   include ModelSupport
   include MasterSupport
   include DynamicModelSupport
+  include TemplateSessionSupport
 
   before(:all) do
     @prev_allow_dms = Settings::AllowDynamicMigrations
@@ -148,25 +149,25 @@ RSpec.describe 'Cost of revalidating pages#template instead of caching it immuta
 
     # Warm everything first: compiled Handlebars artifacts AND the outer fragment cache,
     # so the measurements below isolate revalidation cost rather than first-request cost.
-    get "/pages/#{token}/template"
+    get template_request_url(token)
     expect(response).to have_http_status(:ok)
     etag = response.headers['ETag']
     expect(etag).to be_present
 
     revalidation = measure do
-      get "/pages/#{token}/template", headers: { 'HTTP_IF_NONE_MATCH' => etag }
+      get template_request_url(token), headers: { 'HTTP_IF_NONE_MATCH' => etag }
     end
     expect(revalidation[:status]).to eq 304
 
     warm_200 = measure do
-      get "/pages/#{token}/template", headers: { 'HTTP_IF_NONE_MATCH' => '"deliberately-stale-etag"' }
+      get template_request_url(token), headers: { 'HTTP_IF_NONE_MATCH' => '"deliberately-stale-etag"' }
     end
     expect(warm_200[:status]).to eq 200
 
     bust_page_fragment_cache!
     token = embedded_template_version
     cold_200 = measure do
-      get "/pages/#{token}/template", headers: { 'HTTP_IF_NONE_MATCH' => '"deliberately-stale-etag"' }
+      get template_request_url(token), headers: { 'HTTP_IF_NONE_MATCH' => '"deliberately-stale-etag"' }
     end
     expect(cold_200[:status]).to eq 200
 

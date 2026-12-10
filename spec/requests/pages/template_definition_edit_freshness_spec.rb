@@ -15,6 +15,7 @@ RSpec.describe 'Pages template freshness after dynamic definition edits', type: 
   include MasterSupport
   include ModelSupport
   include DynamicModelSupport
+  include TemplateSessionSupport
 
   def dynamic_model_table_name
     'issue1525_template_recs'
@@ -786,13 +787,13 @@ RSpec.describe 'Pages template freshness after dynamic definition edits', type: 
       match[1]
     end
 
-    get "/pages/#{token}/template"
+    get template_request_url(token)
     expect(response).to have_http_status(:ok)
     etag = response.headers['ETag']
     expect(etag).to be_present
 
     expect(Application).not_to receive(:refresh_dynamic_defs)
-    get "/pages/#{token}/template", headers: { 'HTTP_IF_NONE_MATCH' => etag }
+    get template_request_url(token), headers: { 'HTTP_IF_NONE_MATCH' => etag }
     expect(response).to have_http_status(:not_modified)
   end
 end
