@@ -6,10 +6,24 @@
 # Example:
 # SHOW_WS_ENV=t source app-scripts/source-workspace-env.sh
 #
+# You may find it convenient to source this script in your shell profile to always have the workspace environment set up.
+# On Ubuntu, edit ~/.bashrc or ~/.zshrc to source this script automatically.
+#
+#   if [ -f "app-scripts/source-workspace-env.sh" ]; then
+#     source "app-scripts/source-workspace-env.sh"
+#   elif [ -f .env ]; then
+#     source .env
+#   fi
+#
 cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 if [ ! -f ".env" ]; then
-  echo ".env file not found! Ensure it has the value TEST_ENV_SET=ws<x> at a minimum."
+  echo ".env file not found! Ensure it has the following values at a minimum:"
+  echo "TEST_ENV_SET=ws<x>"
+  echo "REPO_PROJECT_NAME=<e.g. ReStructure>"
+  echo
+  echo "The REPO_PROJECT_NAME will be used to identify the project when a merge commit message is generated."
+  
   return 1
 fi
 
