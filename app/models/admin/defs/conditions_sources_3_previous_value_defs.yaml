@@ -4,8 +4,9 @@
 # @expect: true
 
 # Prefixing an attribute name with previous_value_of_ returns the value the
-# attribute held before it was changed in the current transaction. If the
-# attribute has not been changed, the result is nil.
+# attribute last saved to the database when it has a pending unsaved change.
+# Without a pending change, it returns the value from before the last save if
+# that save changed the attribute, otherwise nil.
 #
 # In this example the current record's select_who has just been changed to
 # 'reviewer'; its previous value was 'user', so this matches other activity log

@@ -34,8 +34,8 @@ module CalcActions
     # Get an attribute from an instance, and ensure that a blank is
     # converted to nil if the type is not a string
     # If the attribute name starts with 'previous_value_of_' and the result
-    # was not returned from the current attribute values, attempt to get the
-    # result from the model's #previous_changes hash of changes.
+    # was not returned from the current attribute values, get the database
+    # value for a pending change, otherwise use the model's previous_changes.
     # @param [UserBase] from_instance
     # @param [String|Symbol] attr_name
     # @return [Object] resulting value
@@ -45,7 +45,17 @@ module CalcActions
 
       if val.blank? && attr_name.to_s.start_with?('previous_value_of_') && from_instance.respond_to?(:previous_changes)
         real_attr_name = attr_name.to_s.sub(/^previous_value_of_/, '')
-        val = from_instance.previous_changes[real_attr_name]&.first
+        # With an unsaved change, the value before the edit is the one in the database.
+        # previous_changes only holds the changes from the last save, so it would be wrong here.
+        # A new record has no database row, so persisted? sends it to the else branch,
+        # where previous_changes is empty and the result is nil.
+        val = if from_instance.respond_to?(:will_save_change_to_attribute?) &&
+                 from_instance.persisted? && from_instance.will_save_change_to_attribute?(real_attr_name)
+                from_instance.attribute_in_database(real_attr_name)
+              else
+                # No unsaved change: the value before the last save that changed the attribute, or nil
+                from_instance.previous_changes[real_attr_name]&.first
+              end
       end
 
       attr_type = from_instance.type_for_attribute(attr_name).type
