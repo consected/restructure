@@ -33,15 +33,25 @@ module Dynamic
       # Translate all params in the @object_instance to a persistable value,
       # based on the edit_as configuration
       # Returns a hash of any params that have been updated, so they can be merged in
+      # @param [Hash] errors - (optional) when provided, fields whose values cannot be translated are
+      #                        added to it as field => user message, and are left out of the result.
+      #                        Otherwise the translation error is raised.
       # @return [Hash]
-      def translate_to_persistable
+      def translate_to_persistable(errors: nil)
         res = {}
         edit_as_field_types.each do |field_name, edit_as_field_type|
           use = TransformFieldTypes.find { |f| edit_as_field_type.include? f }
           next unless use
 
           value = params[field_name]
-          new_value = "dynamic/field_edit_as/#{use}".camelize.constantize.persistable_value(value)
+          begin
+            new_value = "dynamic/field_edit_as/#{use}".camelize.constantize.persistable_value(value)
+          rescue InvalidFieldValue => e
+            raise unless errors
+
+            errors[field_name] = e.user_message
+            next
+          end
 
           res[field_name] = new_value
         end

@@ -6,6 +6,8 @@
 #
 # Expected: YAML typed into the code editor is stored as a Hash in the json column.
 # Actual (before the fix): the YAML text is stored as a JSON string.
+#
+# Also covers issue #1675: a create that fails validation shows the validation errors in a flash.
 
 require 'rails_helper'
 
@@ -68,20 +70,36 @@ describe 'report edit of reference data table with YAML json field', js: true, d
     login
     admin_sign_in_with_2fa
     visit report_url
-    finish_page_loading
-    within('#report_query_form') { click_button 'table' }
+    run_visited_report
+  end
+
+  # Run the report on the current page. The search button only sends a results request once the report criteria
+  # JavaScript has attached its submit handlers (it marks them with report-auto-submit-tracked). Clicking before then
+  # sends a full page request, so wait for the marker rather than for a fixed delay.
+  def run_visited_report
+    expect(page).to have_css('#report_query_form [type="submit"].report-auto-submit-tracked', wait: 10)
+    within('#report_query_form') { find_button('table', wait: 10).click }
     expect(page).to have_css('.search-status-done', wait: 10)
     expect(page).to have_css("tr#report-item-#{@log.id}", wait: 10)
   end
 
+  # Open the inline edit row for a result. The click is repeated only while the row has not opened: once it is in
+  # edit mode the edit link is hidden, so clicking it again would not help.
   def open_edit_row(id)
     edit_row = "tr#report-item-edit-#{id}"
-    # The results can be replaced while the page settles, which can swallow the first click on the edit button
     3.times do
       find("tr#report-item-#{id} .edit-entity.glyphicon-pencil").click
-      break if page.has_css?("#{edit_row} .CodeMirror", wait: 5)
+      break if page.has_css?(edit_row, wait: 5)
     end
     expect(page).to have_css("#{edit_row} .CodeMirror", wait: 10)
+  end
+
+  def open_new_row
+    3.times do
+      find('#report-item-new .report-new-item-btn', wait: 10).click
+      break if page.has_css?('tr.report-item-edit', wait: 5)
+    end
+    expect(page).to have_css('tr.report-item-edit .CodeMirror', wait: 10)
   end
 
   it 'saves YAML typed into the code editor as a Hash in the json column when updating a row' do
@@ -137,6 +155,73 @@ describe 'report edit of reference data table with YAML json field', js: true, d
     expect(created.new_value).to eq('name' => 'Created', 'enabled' => true)
   end
 
+  it 'shows create validation errors in a flash and keeps the new row open when a required field is blank' do
+    run_report
+
+    before_ids = Admin::AdminActionLog.pluck(:id)
+    open_new_row
+
+    find('tr.report-item-edit button.report-edit-submit').click
+
+    expect(page).to have_css('.alert-warning', text: 'Form has errors. Check the highlighted fields.', wait: 10)
+    expect(page).to have_css('tr.report-item-edit td.has-error .error-for-new_value', text: "can't be blank")
+    expect(page).to have_css('tr.report-item-edit')
+    expect(page).not_to have_content('Results are out of date')
+    expect(Admin::AdminActionLog.where.not(id: before_ids)).to be_empty
+  end
+
+  it 'highlights the update validation error and keeps the row open when a required field is blank' do
+    run_report
+    open_edit_row(@log.id)
+
+    within("tr#report-item-edit-#{@log.id} td.report-el-edit-new_value") { find('.CodeMirror-code').click }
+    page.send_keys(:control, 'a', :backspace)
+
+    find("tr#report-item-edit-#{@log.id} button.report-edit-submit").click
+
+    expect(page).to have_css('.alert-warning', text: 'Form has errors. Check the highlighted fields.', wait: 10)
+    expect(page).to have_css("tr#report-item-edit-#{@log.id} td.has-error .error-for-new_value", text: "can't be blank")
+    expect(page).to have_css("tr#report-item-edit-#{@log.id}")
+    expect(Admin::AdminActionLog.find(@log.id).new_value).to eq('status' => 'before')
+  end
+
+  it 'highlights the YAML field that cannot be parsed and keeps the row open with the entered text' do
+    run_report
+    open_edit_row(@log.id)
+
+    within("tr#report-item-edit-#{@log.id} td.report-el-edit-new_value") { find('.CodeMirror-code').click }
+    page.send_keys(:control, 'a', :backspace)
+    page.send_keys('sadkfjhasdkfjkhj:{}asdfkjhsdf')
+
+    find("tr#report-item-edit-#{@log.id} button.report-edit-submit").click
+
+    expect(page).to have_css("tr#report-item-edit-#{@log.id} td.has-error .error-for-new_value", text: 'must be valid YAML', wait: 10)
+    expect(page).to have_css("tr#report-item-edit-#{@log.id} .CodeMirror-code", text: 'sadkfjhasdkfjkhj:{}asdfkjhsdf')
+    expect(Admin::AdminActionLog.find(@log.id).new_value).to eq('status' => 'before')
+  end
+
+  it 'highlights the YAML field that cannot be parsed when creating a row and keeps the row open' do
+    run_report
+
+    before_ids = Admin::AdminActionLog.pluck(:id)
+    open_new_row
+
+    within('tr.report-item-edit') do
+      find("input[name*='[item_id]']").set(@admin.id.to_s)
+      find("input[name*='[item_type]']").set('admin')
+      find("input[name*='[action]']").set('create')
+      find("input[name*='[url]']").set('/admin/created')
+    end
+    within('tr.report-item-edit td.report-el-edit-new_value') { find('.CodeMirror-code').click }
+    page.send_keys('sadkfjhasdkfjkhj:{}asdfkjhsdf')
+
+    find('tr.report-item-edit button.report-edit-submit').click
+
+    expect(page).to have_css('tr.report-item-edit td.has-error .error-for-new_value', text: 'must be valid YAML', wait: 10)
+    expect(page).to have_css('tr.report-item-edit .CodeMirror-code', text: 'sadkfjhasdkfjkhj:{}asdfkjhsdf')
+    expect(Admin::AdminActionLog.where.not(id: before_ids)).to be_empty
+  end
+
   it 'shows a YAML list containing markup as escaped JSON text in the row, not as HTML' do
     run_report
     open_edit_row(@log.id)
@@ -169,10 +254,7 @@ describe 'report edit of reference data table with YAML json field', js: true, d
     expect(JSON.parse(find("tr#report-item-#{@log.id} td[data-col-type='new_value']").text)).to eq(stored)
 
     visit report_url
-    finish_page_loading
-    within('#report_query_form') { click_button 'table' }
-    expect(page).to have_css('.search-status-done', wait: 10)
-    expect(page).to have_css("tr#report-item-#{@log.id}", wait: 10)
+    run_visited_report
     rerun_cell = find("tr#report-item-#{@log.id} td[data-col-type='new_value']")
     expect(JSON.parse(rerun_cell.text)).to eq(stored)
   end

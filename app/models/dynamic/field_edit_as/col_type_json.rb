@@ -52,10 +52,18 @@ module Dynamic
         # rather than raising. Other scalars (null, false, bare words, etc) still raise.
         return nil if curr_val.is_a?(String) && curr_val.empty?
 
-        raise FphsException, "col_type_json: cannot parse saved value: (#{saved_value.class.name}) #{saved_value}"
+        raise invalid_value(saved_value)
       rescue Psych::Exception
-        raise FphsException, "col_type_json: cannot parse saved value: (#{saved_value.class.name}) #{saved_value}"
+        raise invalid_value(saved_value)
       end
+
+      def self.invalid_value(saved_value)
+        InvalidFieldValue.new(
+          "col_type_json: cannot parse saved value: (#{saved_value.class.name}) #{saved_value}",
+          user_message: 'must be valid YAML for a mapping or list'
+        )
+      end
+      private_class_method :invalid_value
     end
   end
 end

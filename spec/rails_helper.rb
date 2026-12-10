@@ -235,7 +235,8 @@ RSpec.configure do |config|
   # The js: true metadata is also set to true to ensure proper handling
   config.before(:each, type: :system, js: true) do |example|
     driven_by $browser_driver
-    Capybara.page.driver.browser.manage.window.maximize
+    # Headless Chrome ignores maximize, so set an explicit desktop size for the page layout
+    Capybara.page.driver.browser.manage.window.resize_to(1920, 1080)
     example.metadata[:js] = true
   end
 

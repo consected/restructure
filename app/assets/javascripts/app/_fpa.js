@@ -1188,7 +1188,7 @@ _fpa = {
             xhr.getResponseHeader &&
             xhr.getResponseHeader('X-ReStructure-Error') === 'invalid-authenticity-token';
           if (xhr.status === 422 || is_authenticity_token_error) {
-            _fpa.form_utils.set_field_errors($('.ajax-running'), j);
+            _fpa.form_utils.set_field_errors(block, j);
             var is_refresh_fallback = false;
             if (j) {
               var msg = '<p>Could not complete action:</p>';
