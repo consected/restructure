@@ -10,7 +10,7 @@ When rendering a form field, the system evaluates the field against the followin
 2. **Name-exact match** — if a `name_is_{field_name}` template exists, it is used for that exact field name.
 3. **Name-prefix match** — if the field name starts with `{prefix}_` and a `name_starts_with_{prefix}` template exists, it is used. Prefixes are sorted by length with the **longest match first**, so more specific prefixes take precedence.
 4. **Name-suffix match** — if the field name ends with `_{suffix}` and a `name_ends_with_{suffix}` template exists, it is used. Suffixes are sorted by length with the **longest match first**, so more specific suffixes take precedence.
-5. **respond_to_options** — if a helper method `{field_name}_options` exists, the field renders as a select dropdown populated by that method.
+5. **respond_to_options** — if an application helper method (or a method declared with `helper_method`) named `{field_name}_options` exists, the field renders as a select dropdown populated by that method. Rails methods with the same name pattern, such as `url_options`, are not used.
 6. **GeneralSelection** — if a `Classification::GeneralSelection` record exists for the model and field, the field renders as a select dropdown with those options.
 7. **External identifier** — if the model's `model_data_type == :external_identifier`, a specialized external ID input is rendered.
 8. **Column type** — a `column_type_{type}` template is used based on the database column type (e.g. boolean, integer, date).
@@ -140,7 +140,7 @@ These templates are triggered by conditions other than field name patterns.
 
 | Template | Trigger | Renders | Notes |
 |----------|---------|---------|-------|
-| `respond_to_options` | A helper method `{field_name}_options` exists | Select dropdown | Options populated by the helper method |
+| `respond_to_options` | An application helper method (or `helper_method`) `{field_name}_options` exists | Select dropdown | Options populated by the helper method |
 | `is_general_selection` | A `Classification::GeneralSelection` record exists for the model and field | Select dropdown | Options from general_selection configuration |
 | `is_external_id` | The model is an external identifier (`model_data_type == :external_identifier`) | Text/number input | External ID entry |
 | `default` | No other match found (fallback) | Text input | Standard text input field |

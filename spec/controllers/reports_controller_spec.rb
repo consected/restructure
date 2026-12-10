@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Purpose: Controller specs for ReportsController, covering report lookup, JSON output,
-# and the authorization and ownership handling for direct report-table edits (issue #1651).
+# authorization and ownership for direct report-table edits, and YAML-to-JSON persistence (issues #1651, #1663).
 
 require 'rails_helper'
 
@@ -588,6 +588,8 @@ RSpec.describe ReportsController, type: :controller do
       expect(response.body).to include('admin_admin_action_log[url]')
       expect(response.body).to include('admin_admin_action_log[action]')
       expect(response.body).to include('admin_admin_action_log[item_type]')
+      expect(response.body).to include('data-codemirror-js="/assets/codemirror_sql')
+      expect(response.body).to include('data-codemirror-css="/assets/codemirror_sql')
 
       put :update, params: {
         report_id: report.id,
@@ -597,6 +599,65 @@ RSpec.describe ReportsController, type: :controller do
 
       expect(response).to have_http_status(:ok)
       expect(item.reload.url).to eq '/updated-admin-action'
+    end
+
+    it 'converts YAML for an editable JSON field and leaves a JSON field outside the report edit fields unchanged' do
+      item = Admin::AdminActionLog.create!(
+        admin_id: @admin.id,
+        item_id: @admin.id,
+        item_type: 'admin',
+        action: 'update',
+        url: '/admin/admins',
+        prev_value: { 'status' => 'original' },
+        new_value: { 'status' => 'before' }
+      )
+      report = make_report_editable('admin_action_logs', 'url,new_value')
+      sign_in_as_admin(@admin)
+
+      update_report_item(
+        report,
+        item,
+        url: '/updated-admin-action',
+        new_value: "name: Updated\nenabled: true\n",
+        prev_value: "status: injected\n"
+      )
+
+      expect(response).to have_http_status(:ok)
+      item.reload
+      expect(item.new_value).to eq('name' => 'Updated', 'enabled' => true)
+      expect(item.prev_value).to eq('status' => 'original')
+    end
+
+    it 'saves a create posted without report params, as it did before YAML translation was added' do
+      report = make_report_editable('admin_action_logs', 'url,new_value')
+      sign_in_as_admin(@admin)
+      allow_any_instance_of(Admin::AdminActionLog).to receive(:save).and_return(true)
+
+      post :create, params: { report_id: report.id }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to have_key('report_item')
+    end
+
+    it 'converts submitted YAML to JSON when creating a plain audit model' do
+      report = make_report_editable(
+        'admin_action_logs',
+        'item_id,item_type,action,url,new_value'
+      )
+      sign_in_as_admin(@admin)
+
+      create_report_item(
+        report,
+        item_id: @admin.id,
+        item_type: 'admin',
+        action: 'create',
+        url: '/admin/admins',
+        new_value: "roles:\n  - reviewer\n  - editor\n"
+      )
+
+      expect(response).to have_http_status(:ok)
+      item = Admin::AdminActionLog.find(response.parsed_body.dig('report_item', 'id'))
+      expect(item.new_value).to eq('roles' => %w[reviewer editor])
     end
 
     it 'refreshes the definition for a cached raw report model' do

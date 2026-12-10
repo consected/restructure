@@ -13,7 +13,7 @@
 %>
     <table>
       <%= form_for(object_instance, url: (object_instance.id ? url_for(controller: controller_name, action: :update, report_id: @report.id, id: object_instance.id) : url_for(controller: controller_name, action: :create, report_id: @report.id) ), class: "inline-form", remote: true, html: {'data-result-target' => '#report-edit-results', 'data-template' => "edit-report-result",  'data-object-id' => object_instance.id }) do |f| %>
-        <tr id="report-item-edit-<%=object_instance.id%>" class="report-item-edit">
+        <tr id="report-item-edit-<%=object_instance.id%>" class="report-item-edit" data-codemirror-js="<%= javascript_path('codemirror_sql') %>" data-codemirror-css="<%= stylesheet_path('codemirror_sql') %>">
           <%= render partial: 'form_errors' %>
           <td class="report-el report-edit-btn-cell report-edit-btn-cell-editing">
             <%= hidden_filter_fields %>
