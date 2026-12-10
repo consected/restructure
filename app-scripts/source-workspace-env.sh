@@ -20,6 +20,7 @@ set +a
 LATEST_NODE=$(ls -At "${HOME}/.nvm/versions/node" | grep v | head -n 1)
 
 export PATH="${HOME}/.rbenv/bin:$PATH"
+export PATH="${HOME}/.rbenv/shims:$PATH"
 export PATH="${HOME}/.local/bin:$PATH"
 export PATH="${HOME}/.nvm/versions/node/${LATEST_NODE}/bin:$PATH"
 eval "$(rbenv init -)"
