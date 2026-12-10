@@ -72,4 +72,61 @@ RSpec.describe Dynamic::FieldEditAs::MultiEditableChoices, type: :model do
       expect(described_class.persistable_value('')).to be_nil
     end
   end
+
+  # Saves each documented form through the same Handler path used by MasterHandler,
+  # to a dynamic model record with a multi_editable_choices_* field, then reloads it.
+  describe 'persisting documented forms through a dynamic model record' do
+    include ModelSupport
+    include MasterSupport
+    include TestFieldsDmSupport
+
+    before(:all) do
+      change_setting('AllowDynamicMigrations', true)
+      create_admin
+      create_user
+      create_master
+      setup_fields_dm
+    end
+
+    after(:all) do
+      change_setting('AllowDynamicMigrations', false)
+    end
+
+    [
+      ['Hash {key: value}', "a: b\n", [%w[a b]]],
+      ['Array [key, value]', "- [a, 1]\n- [b, 2]\n", [%w[a 1], %w[b 2]]],
+      ['Array [value]', "- a\n- b\n", [%w[a a], %w[b b]]]
+    ].each do |form, yaml, expected|
+      it "saves and reloads the #{form} form for a name-prefixed field without edit_as" do
+        record = DynamicModel::TestAllV2Field.new(master: @master, current_user: @user)
+        params = ActionController::Parameters.new(multi_editable_choices_abc: yaml)
+        # Mirrors MasterHandler: the raw param is assigned, then any translated values override it
+        record.assign_attributes(params.permit(:multi_editable_choices_abc).to_h)
+        Dynamic::FieldEditAs::Handler.new(record, params).translate_to_persistable.each do |k, v|
+          record.send("#{k}=", v)
+        end
+        record.save!
+
+        expect(record.reload.multi_editable_choices_abc).to eq(expected)
+      end
+    end
+
+    it 'saves a multi_editable_list_ field without edit_as as one entry per line' do
+      record = DynamicModel::TestAllV2Field.new(master: @master, current_user: @user)
+      params = ActionController::Parameters.new(multi_editable_list_def: "one\ntwo\n")
+      record.assign_attributes(Dynamic::FieldEditAs::Handler.new(record, params).translate_to_persistable)
+      record.save!
+
+      expect(record.reload.multi_editable_list_def).to eq(%w[one two])
+    end
+
+    it 'still translates a json column by its column type, without a name prefix' do
+      record = DynamicModel::TestAllV2Field.new(master: @master, current_user: @user)
+      params = ActionController::Parameters.new(json: "name: Example\n")
+
+      expect(Dynamic::FieldEditAs::Handler.new(record, params).translate_to_persistable[:json]).to eq(
+        { 'name' => 'Example' }
+      )
+    end
+  end
 end
