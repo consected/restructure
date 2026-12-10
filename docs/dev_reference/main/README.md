@@ -12,6 +12,7 @@
   - [Feature Spec Quick Reference](../testing/feature-spec-quick-reference.md) - Essential patterns on one page
   - [Feature Spec Development Guide](../testing/feature-spec-development-guide.md) - Comprehensive patterns and examples
   - [Grant Aims Development Summary](../testing/grant-aims-development-summary.md) - Real implementation case study
+- [Specs for Batch Triggers](batch_trigger_specs.md) - Loading batch trigger pattern configurations in specs
 
 ## The app UI
 

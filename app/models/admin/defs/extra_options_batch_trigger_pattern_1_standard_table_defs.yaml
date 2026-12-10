@@ -1,0 +1,22 @@
+# Pattern 1: Standard table - each pending record is marked as processed by update_this, on a daily schedule
+_configurations:
+  batch_trigger:
+    frequency: 1 day
+    run_at: '2:00am'
+    limit: 100
+    if:
+      all:
+        this:
+          status: pending
+default:
+  label: Pending follow-up
+  fields:
+    - status
+    - processed_at
+  batch_trigger:
+    on_record:
+      update_this:
+        mark_processed:
+          with:
+            status: processed
+            processed_at: now()
