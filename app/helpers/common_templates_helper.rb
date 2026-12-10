@@ -87,8 +87,12 @@ module CommonTemplatesHelper
     @field_options_for = fopt
   end
 
-  def general_selection_prefix_name(form_object_instance)
-    Classification::GeneralSelection.prefix_name form_object_instance
+  # Build the general-selection prefix, using report context for plain report models.
+  # @param form_object_instance [Object] record being rendered
+  # @param fallback_report [Report, nil] report definition for models without model_data_type
+  # @return [String]
+  def general_selection_prefix_name(form_object_instance, fallback_report: nil)
+    Classification::GeneralSelection.prefix_name form_object_instance, fallback_report:
   end
 
   def general_selection_source_name(form_object_instance)
