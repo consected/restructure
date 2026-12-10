@@ -190,7 +190,8 @@ class ReportsController < UserBaseController
     else
       logger.warn "Error creating #{@report_item}: #{@report_item.errors.inspect}"
       flash.now[:warning] = "Error creating #{@report_item}: #{error_message}"
-      edit
+      # as for update, the form stays displayed and the client shows the errors from the 422 response
+      render json: object_instance.errors, status: :unprocessable_entity
     end
   end
 
