@@ -34,6 +34,9 @@ view_options:
   show_all_booleans_as_checkboxed: false (default) | true
   # Show all boolean result cells as checkboxes.
 
+  show_all_json_as_yaml: false (default) | true
+  # Show all JSON result cells as YAML in read-only CodeMirror editors.
+
   hide_list_labels_for_empty_content: false (default) | true
   # In list results, hide column labels when the content is blank.
 
@@ -286,7 +289,7 @@ column_options:
     column_name: Label
 
   show_as: # Special ways for showing specified columns
-    column_name: url | checkbox | options | list | tags | embedded_block | fixed-pre
+    column_name: url | checkbox | options | list | tags | yaml | embedded_block | fixed-pre
     # show the result as a: 
     # url - link to be opened in a new tab
     #   The content should be formatted using Markdown format
@@ -322,6 +325,7 @@ column_options:
     # options - pretty presentation of a hash of {key: value} pairs
     # list - pretty presentation of a list (array) - bulletpoint default styling
     # tags - alternative to the list, showing items as tag items
+    # yaml - show a JSON Hash or Array as YAML in a read-only CodeMirror editor
     # fixed-pre - fixed length (not dynamic expandable) preformatted text, where all spaces and linebreaks are observed
     # markdown - markdown text converted to HTML
 

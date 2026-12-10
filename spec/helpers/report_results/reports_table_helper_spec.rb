@@ -16,6 +16,8 @@
 # Test Coverage:
 # - report_table_header_cache_key returns different keys for editable vs non-editable contexts
 # - This test FAILS against the current code because editable? is not part of the cache key
+# - JSON report cells use YAML show-as automatically when configured, without
+#   overriding explicit column options or changing unrelated values
 
 require 'rails_helper'
 
@@ -86,6 +88,133 @@ RSpec.describe ReportResults::ReportsTableHelper, type: :helper do
       expect(non_embedded_key).not_to eq(embedded_key),
         'Cache keys should differ between embedded (non-editable) and non-embedded (editable) contexts, ' \
         "but both produced: #{non_embedded_key}"
+    end
+  end
+
+  describe 'automatic result-cell show-as options' do
+    before do
+      connection = ActiveRecord::Base.connection
+      connection.execute('DROP TABLE IF EXISTS pg_temp.report_type_probe')
+      connection.execute('CREATE TEMP TABLE report_type_probe (doc_json json, doc_jsonb jsonb, tags text[], name varchar)')
+      connection.execute(<<~SQL.squish)
+        INSERT INTO report_type_probe VALUES
+          ('{"name":"value"}', '{"name":"value"}', '{one,two}', 'value'),
+          ('{"name":"other"}', '{"name":"other"}', '{three}', 'other')
+      SQL
+      helper.instance_variable_set(:@result_tables, ['test_items'])
+      helper.instance_variable_set(:@col_tags, {})
+      helper.instance_variable_set(:@show_as, {})
+      helper.instance_variable_set(:@col_classes, {})
+      helper.instance_variable_set(:@alt_column_header, {})
+      allow(helper).to receive(:selection_options_handler_for).and_return(double('selection_options'))
+    end
+
+    after do
+      ActiveRecord::Base.connection.execute('DROP TABLE IF EXISTS pg_temp.report_type_probe')
+    end
+
+    # Runs the query as the report runner does, including its per-column type map, so the column types are set up
+    # in the same way as for a report. The first column is named metadata, the others field_N.
+    def use_result_column(*column_sqls)
+      connection = ActiveRecord::Base.connection
+      aliases = column_sqls.each_index.map { |i| i.zero? ? 'metadata' : "field_#{i}" }
+      select_list = column_sqls.zip(aliases).map { |column_sql, field| "#{column_sql} AS #{field}" }.join(', ')
+      result = connection.execute("SELECT #{select_list} FROM report_type_probe ORDER BY name")
+      result.type_map = PG::BasicTypeMapForResults.new(connection.raw_connection).build_column_map(result)
+      helper.instance_variable_set(:@results, result)
+      helper.instance_variable_set(:@column_types, helper.column_types)
+    end
+
+    def set_view_options(json:, checkbox: false)
+      helper.instance_variable_set(
+        :@view_options,
+        double(
+          'ViewOptions',
+          show_all_json_as_yaml: json,
+          show_all_booleans_as_checkboxed: checkbox,
+          humanize_column_names: false,
+          hide_list_labels_for_empty_content: false
+        )
+      )
+    end
+
+    %i[report_table_result_cell report_list_result_cell].each do |helper_method|
+      it "#{helper_method} renders a jsonb column as YAML when enabled, for an aliased two-row result" do
+        set_view_options(json: true)
+        use_result_column('doc_jsonb')
+
+        html = helper.public_send(helper_method, 0, { 'name' => 'value' })
+
+        expect(html).to include('class="report-yaml__editor"')
+        expect(helper.instance_variable_get(:@show_as)['metadata']).to eq('yaml')
+      end
+
+      it "#{helper_method} renders a json column as YAML when enabled" do
+        set_view_options(json: true)
+        use_result_column('doc_json')
+
+        html = helper.public_send(helper_method, 0, '{"name":"value"}')
+
+        expect(html).to include('class="report-yaml__editor"')
+      end
+
+      it "#{helper_method} leaves explicit column show_as configuration in place" do
+        set_view_options(json: true)
+        use_result_column('doc_jsonb')
+        helper.instance_variable_set(:@show_as, 'metadata' => 'fixed-pre')
+
+        html = helper.public_send(helper_method, 0, { 'name' => 'value' })
+
+        expect(html).not_to include('report-yaml')
+        expect(helper.instance_variable_get(:@show_as)['metadata']).to eq('fixed-pre')
+      end
+
+      it "#{helper_method} does not convert ordinary string cells that resemble JSON" do
+        set_view_options(json: true)
+        use_result_column('name')
+
+        html = helper.public_send(helper_method, 0, '{"name":"value"}')
+
+        expect(html).not_to include('report-yaml')
+      end
+
+      it "#{helper_method} does not convert non-JSON array columns to YAML" do
+        set_view_options(json: true)
+        use_result_column('tags')
+
+        html = helper.public_send(helper_method, 0, %w[one two])
+
+        expect(html).not_to include('report-yaml')
+        expect(helper.instance_variable_get(:@show_as)['metadata']).to be_nil
+      end
+
+      it "#{helper_method} renders a jsonb expression as YAML, typed by its output type" do
+        set_view_options(json: true)
+        use_result_column(%q('{"a":1}'::jsonb))
+
+        html = helper.public_send(helper_method, 0, { 'a' => 1 })
+
+        expect(html).to include('class="report-yaml__editor"')
+      end
+    end
+
+    it 'identifies a jsonb column at a later index of a small result, after a non-JSON field' do
+      set_view_options(json: true)
+      use_result_column('name', 'doc_jsonb')
+
+      html = helper.report_table_result_cell(1, { 'name' => 'value' })
+
+      expect(html).to include('class="report-yaml__editor"')
+      expect(helper.instance_variable_get(:@show_as)['field_1']).to eq('yaml')
+    end
+
+    it 'leaves JSON values unchanged when the option is disabled' do
+      set_view_options(json: false)
+      use_result_column('doc_jsonb')
+
+      html = helper.report_table_result_cell(0, { 'name' => 'value' })
+
+      expect(html).not_to include('report-yaml')
     end
   end
 end

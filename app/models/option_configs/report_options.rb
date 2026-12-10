@@ -12,7 +12,8 @@ module OptionConfigs
     SHARED_VIEW_OPTIONS = %i[
       view_as hide_table_names hide_field_names_with_comments humanize_column_names hide_result_count
       hide_export_buttons hide_criteria_panel show_column_comments corresponding_data_dic
-      show_all_booleans_as_checkboxed hide_list_labels_for_empty_content no_sorting result_handlers
+      show_all_booleans_as_checkboxed show_all_json_as_yaml hide_list_labels_for_empty_content
+      no_sorting result_handlers
       add_classes prevent_adding_items use_plain_attribute_names
     ].freeze
     REPORT_PAGE_VIEW_OPTIONS = %i[

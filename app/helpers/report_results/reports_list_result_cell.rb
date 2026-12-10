@@ -24,6 +24,7 @@ module ReportResults
         'tags' => nil,
         'choice_label' => nil,
         'iframe' => 'div',
+        'yaml' => nil,
         'filestore_view' => nil
       }
 

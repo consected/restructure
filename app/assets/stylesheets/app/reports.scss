@@ -181,6 +181,21 @@ textarea.admin-clean-sql {
   height: 20vh;
 }
 
+.report-yaml {
+  width: 100%;
+
+  &__editor {
+    width: 100%;
+    min-height: 8em;
+  }
+
+  .CodeMirror {
+    width: 100%;
+    border: 1px solid rgb(204, 204, 204);
+    font-size: 94%;
+  }
+}
+
 .rep-sel-action-update-list {
   display: none;
 }
