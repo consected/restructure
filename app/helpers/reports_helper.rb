@@ -78,20 +78,28 @@ module ReportsHelper
 
   private
 
+  # Whether the current admin may edit admin-controlled report targets.
+  # @return [Boolean]
   def admin_can_manage_report_admin_tables?
     current_admin&.can_admin?(:reports_edit_admin_tables)
   end
 
+  # Resolve the model used by the report's edit configuration.
+  # @return [Class, nil]
   def report_edit_model
     @report.edit_model_class(table_name: params[:table_name])
   end
 
+  # Whether the current admin may edit the resolved report target.
+  # @return [Boolean]
   def report_admin_can_edit?
     current_admin &&
       (admin_can_manage_report_admin_tables? ||
        !@report.edit_model_requires_admin?(table_name: params[:table_name]))
   end
 
+  # Whether the current admin may create the resolved report target.
+  # @return [Boolean]
   def report_admin_can_create?
     current_admin &&
       (admin_can_manage_report_admin_tables? ||
@@ -99,6 +107,8 @@ module ReportsHelper
        @report.edit_model_allows_restricted_admin_create?(table_name: params[:table_name]))
   end
 
+  # Whether the authenticated user may edit the accessible report target.
+  # @return [Boolean]
   def report_user_can_edit?
     !current_admin &&
       @report.can_access?(current_user) &&
@@ -106,6 +116,8 @@ module ReportsHelper
       current_user&.can?(:edit_report_data)
   end
 
+  # Whether the authenticated user may create the accessible report target.
+  # @return [Boolean]
   def report_user_can_create?
     !current_admin &&
       @report.can_access?(current_user) &&

@@ -40,7 +40,8 @@ module Reports
       editable_data?
     end
 
-    # Whether edits target a model controlled by the AdminHandler concern.
+    # Whether edits target a model controlled by admin behavior or an admin_id column.
+    # @param table_name [String, nil] optional placeholder table override
     # @return [Boolean]
     def edit_model_requires_admin?(table_name: nil)
       model_class = edit_model_class(table_name:)
@@ -52,6 +53,7 @@ module Reports
     end
 
     # Whether an admin-controlled model supports creation by a user.
+    # @param table_name [String, nil] optional placeholder table override
     # @return [Boolean]
     def edit_model_allows_restricted_admin_create?(table_name: nil)
       model_class = edit_model_class(table_name:)
@@ -79,6 +81,8 @@ module Reports
     end
 
     # If the results can be edited, what class represents each result
+    # @param table_name [String, nil] resolved table name for a placeholder edit_model
+    # @return [Class, nil]
     def edit_model_class(table_name: nil)
       return unless editable_data?
 
@@ -93,6 +97,10 @@ module Reports
       @edit_model_classes[table_name] ||= resolve_edit_model_class(table_name)
     end
 
+    # Resolve a table to a registered or discoverable ActiveRecord class.
+    # Unknown tables receive an anonymous ReportBase class scoped to this report.
+    # @param table_name [String] validated table name
+    # @return [Class]
     def resolve_edit_model_class(table_name)
       model_class = Resources::Models.find_by(table_name:)&.dig(:model)
       model_class ||= known_model_class_for(table_name)
@@ -115,6 +123,9 @@ module Reports
       end
     end
 
+    # Resolve known model classes without depending on eager loading or Resources::Models state.
+    # @param table_name [String] validated table name
+    # @return [Class, nil]
     def known_model_class_for(table_name)
       namespace_prefixes = {
         nil => [],
@@ -157,6 +168,9 @@ module Reports
 
     private
 
+    # Validate and normalize a table name supplied by report editing configuration or params.
+    # @param table_name [String, Symbol, nil] candidate table name
+    # @return [String, nil]
     def resolved_edit_model_table_name(table_name)
       table_name = table_name.to_s.downcase
       return if table_name.blank? || !table_name.match?(/\A[a-zA-Z_][a-zA-Z0-9_]*\z/)

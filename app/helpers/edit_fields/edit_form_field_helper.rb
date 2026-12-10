@@ -258,6 +258,10 @@ module EditFields
       false
     end
 
+    # Whether an object should use report-specific form and missing-selection behavior.
+    # Plain ActiveRecord report models have no model_data_type method, so they default to report mode.
+    # @param form_object_instance [Object] record being edited
+    # @return [Boolean]
     def report_form_model?(form_object_instance)
       !form_object_instance.respond_to?(:model_data_type) ||
         form_object_instance.model_data_type == :report

@@ -63,6 +63,7 @@ class Classification::GeneralSelection < ActiveRecord::Base
 
   # Prefix name for a form field in a record
   # @param record [UserBase] a standard user record, typically a form_object_instance
+  # @param fallback_report [Report, nil] report context for plain ActiveRecord report models
   # @return [String]
   def self.prefix_name(record, fallback_report: nil)
     model_data_type = record.respond_to?(:model_data_type) ? record.model_data_type : :report
@@ -77,6 +78,7 @@ class Classification::GeneralSelection < ActiveRecord::Base
     else
       record.item_type_us.pluralize
     end
+  # Preserve a usable prefix when an unfamiliar report model lacks related conventions.
   rescue StandardError
     record.class.name.ns_underscore
   end
@@ -84,6 +86,7 @@ class Classification::GeneralSelection < ActiveRecord::Base
   # Quick check if a field in a record is a general selection type
   # @param record [UserBase] a standard UserBase instance, typically a form_object_instance in a view
   # @param field_name [String | Symbol] field name to check
+  # @param prefix [String, nil] precomputed prefix for report models without model_data_type
   # @return [Boolean]
   def self.exists_for?(record, field_name, prefix: nil)
     item_types.include?(:"#{prefix || prefix_name(record)}_#{field_name}")

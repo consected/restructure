@@ -40,6 +40,7 @@
             elsif form_object_instance.respond_to?(:admin_item_type_us)
               form_object_item_type_us = form_object_instance.admin_item_type_us
             else
+              # Plain ActiveRecord models use the same namespaced parameter key as report_params_holder.
               form_object_item_type_us = form_object_instance.class.name.to_s.ns_underscore
             end
             label_redefined = false
@@ -55,6 +56,7 @@
               field_name_sym: field_name_sym,
               field_name: field_name,
               column_type: column_type,
+              # Plain ActiveRecord report models have no model_data_type, so retain report context.
               general_selection_name: general_selection_prefix_name(form_object_instance, fallback_report: @report),
               form_object_instance: form_object_instance,
               form_object_item_type_us: form_object_item_type_us,

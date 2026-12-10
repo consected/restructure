@@ -407,18 +407,24 @@ class ReportsController < UserBaseController
 
   ### For editable reports
 
+  # Halt the request unless the current identity may edit the resolved report target.
+  # @return [void]
   def authorize_report_edit
     return if report_edit_authorized?
 
     not_authorized
   end
 
+  # Halt the request unless the current identity may create a resolved report target.
+  # @return [void]
   def authorize_report_create
     return if report_create_authorized?
 
     not_authorized
   end
 
+  # Check edit access for the current report and its resolved edit model.
+  # @return [Boolean]
   def report_edit_authorized?
     return false unless @report.editable_data? && report_model
 
@@ -431,6 +437,8 @@ class ReportsController < UserBaseController
     end
   end
 
+  # Check create access for the current report and its resolved edit model.
+  # @return [Boolean]
   def report_create_authorized?
     return false unless @report.creatable_data? && report_model
 
@@ -445,10 +453,14 @@ class ReportsController < UserBaseController
     end
   end
 
+  # Whether the current admin is unrestricted or has the report admin-table capability.
+  # @return [Boolean]
   def admin_can_manage_report_admin_tables?
     current_admin&.can_admin?(:reports_edit_admin_tables)
   end
 
+  # Set the acting admin or directly stamp admin_id when the target requires it.
+  # @return [void]
   def set_report_item_admin
     return unless admin_can_manage_report_admin_tables?
 
@@ -459,6 +471,9 @@ class ReportsController < UserBaseController
     end
   end
 
+  # Attribute a new user-backed record, or a raw report update, to the authenticated user.
+  # This is required because force_save! bypasses HandlesUserBase ownership callbacks.
+  # @return [void]
   def write_forced_report_item_user
     raw_report_model = @report_item.class < ReportBase
     handled_user_model = @report_item.class < HandlesUserBase && @report_item.new_record?
@@ -499,6 +514,8 @@ class ReportsController < UserBaseController
     @secure_params ||= params.require(report_params_holder).permit(*permitted_params)
   end
 
+  # Resolve the report and parameterized table before authorization runs.
+  # @return [void]
   def setup_editable_report
     id = params[:report_id]
     setup_report id
@@ -506,6 +523,8 @@ class ReportsController < UserBaseController
     @report.substitute_table_name_and_fields(params)
   end
 
+  # Load the requested editable item only after report authorization has succeeded.
+  # @return [void]
   def set_editable_instance_from_id
     return if params[:id] == 'cancel' || params[:id].blank?
 
