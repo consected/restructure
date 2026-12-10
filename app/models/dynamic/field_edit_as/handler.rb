@@ -19,6 +19,9 @@ module Dynamic
       # YAML text back into a Hash/Array for storage.
       TransformFieldTypes = %w[multi_editable_list multi_editable_choices col_type_json].freeze
 
+      # Subset of TransformFieldTypes that are also matched by a name prefix, as the edit form templates are
+      NameFieldTypes = %w[multi_editable_list multi_editable_choices].freeze
+
       #
       # Initialize with the object instance to be stored to, and the params from
       # the controller to translate
@@ -63,9 +66,18 @@ module Dynamic
         field_list.to_h do |fn|
           [
             fn.to_sym,
-            fo.dig(fn.to_sym, :edit_as, :field_type) || "col_type_#{cols[fn].type}"
+            fo.dig(fn.to_sym, :edit_as, :field_type) || name_field_type(fn) || "col_type_#{cols[fn].type}"
           ]
         end
+      end
+
+      #
+      # Name-prefixed fields are matched by name when rendering the edit form, so they are
+      # translated the same way on save, without needing edit_as.field_type to be configured.
+      # @param [String] field_name
+      # @return [String, nil] the field name if it has a name-prefixed field type
+      def name_field_type(field_name)
+        field_name.to_s if NameFieldTypes.any? { |t| field_name.to_s.start_with?("#{t}_") }
       end
     end
   end
