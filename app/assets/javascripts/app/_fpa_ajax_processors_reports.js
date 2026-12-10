@@ -131,6 +131,51 @@ _fpa.postprocessors_reports = {
     }).addClass('clean-sql-formatted');
   },
 
+  // Code editor fields (textarea.code-editor, see common_templates/edit_fields/_column_type_jsonb.html.erb) need
+  // CodeMirror, which is not loaded on every page. When the edit row has any, load CodeMirror on demand and then set
+  // up each editor. The bundle and stylesheet URLs are data attributes on the row (see reports/_edit_form.html.erb).
+  setup_code_editors: function ($edit_row) {
+    var $editors = $edit_row.find('textarea.code-editor').not('.code-editor-formatted');
+    if ($editors.length === 0) return;
+
+    _fpa.postprocessors_reports.load_codemirror($edit_row.attr('data-codemirror-js'), $edit_row.attr('data-codemirror-css'))
+      .done(function () {
+        $editors.each(function () {
+          // The row may have been cancelled while CodeMirror was loading
+          if (!$.contains(document, this)) return;
+
+          var cm = CodeMirror.fromTextArea(this, {
+            lineNumbers: true,
+            lineWrapping: true,
+            mode: $(this).attr('data-code-editor-type') || 'yaml'
+          });
+          cm.setSize('100%', '20vh');
+          this.CodeMirror = cm;
+          $(this).addClass('code-editor-formatted');
+          cm.refresh();
+        });
+      })
+      .fail(function () {
+        // The textareas remain usable as plain text areas
+        console.warn('CodeMirror failed to load for report code editor fields');
+      });
+  },
+
+  // Load the CodeMirror bundle and stylesheet once, sharing the request between edit forms. $.ajax is used with
+  // cache, as in retrieve_requested_handlebars_templates, since $.getScript disables caching.
+  load_codemirror: function (js_url, css_url) {
+    if (typeof CodeMirror !== 'undefined') return $.Deferred().resolve().promise();
+
+    if (!$(`link[href="${css_url}"]`).length) {
+      $('head').append($('<link rel="stylesheet">').attr('href', css_url));
+    }
+
+    var request = _fpa.status.codemirror_load || $.ajax({ url: js_url, dataType: 'script', cache: true });
+    _fpa.status.codemirror_load = request;
+    request.fail(function () { _fpa.status.codemirror_load = null; });
+    return request;
+  },
+
   reports_result: function (block, data) {
     _fpa.postprocessors_reports.setup_clean_sql(block);
     block.removeClass('use-secure-view-on-links-setup');
@@ -393,6 +438,7 @@ _fpa.postprocessors_reports = {
       })
 
       _fpa.postprocessors.handle_report_edit_form(block, data);
+      _fpa.postprocessors_reports.setup_code_editors($edit_row);
     }, 10)
   },
 

@@ -588,6 +588,8 @@ RSpec.describe ReportsController, type: :controller do
       expect(response.body).to include('admin_admin_action_log[url]')
       expect(response.body).to include('admin_admin_action_log[action]')
       expect(response.body).to include('admin_admin_action_log[item_type]')
+      expect(response.body).to include('data-codemirror-js="/assets/codemirror_sql')
+      expect(response.body).to include('data-codemirror-css="/assets/codemirror_sql')
 
       put :update, params: {
         report_id: report.id,
