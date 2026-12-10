@@ -6,6 +6,8 @@
 require 'rails_helper'
 
 RSpec.describe ReportsController, type: :controller do
+  render_views
+
   include ControllerMacros
   include ModelSupport
   include MasterSupport
@@ -564,6 +566,37 @@ RSpec.describe ReportsController, type: :controller do
         expect(model_report.edit_model_class).to eq model_class
         expect(model_report.edit_model_requires_admin?).to be true
       end
+    end
+
+    it 'renders and authorizes report edits for a plain audit model' do
+      item = Admin::AdminActionLog.first
+      item ||= Admin::AdminActionLog.create!(
+        admin_id: @admin.id,
+        item_id: @admin.id,
+        item_type: 'admin',
+        action: 'create',
+        url: '/admin/admins',
+        new_value: '{}'
+      )
+      report = make_report_editable('admin_action_logs', 'url,action,item_type')
+      sign_in_as_admin(@admin)
+      allow(Reports::Runner).to receive(:cached_fields).and_return(%i[id url action item_type])
+
+      get :edit, params: { report_id: report.id, id: item.id }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include('admin_admin_action_log[url]')
+      expect(response.body).to include('admin_admin_action_log[action]')
+      expect(response.body).to include('admin_admin_action_log[item_type]')
+
+      put :update, params: {
+        report_id: report.id,
+        id: item.id,
+        admin_admin_action_log: { url: '/updated-admin-action' }
+      }
+
+      expect(response).to have_http_status(:ok)
+      expect(item.reload.url).to eq '/updated-admin-action'
     end
 
     it 'refreshes the definition for a cached raw report model' do

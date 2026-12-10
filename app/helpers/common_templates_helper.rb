@@ -87,8 +87,8 @@ module CommonTemplatesHelper
     @field_options_for = fopt
   end
 
-  def general_selection_prefix_name(form_object_instance)
-    Classification::GeneralSelection.prefix_name form_object_instance
+  def general_selection_prefix_name(form_object_instance, fallback_report: nil)
+    Classification::GeneralSelection.prefix_name form_object_instance, fallback_report:
   end
 
   def general_selection_source_name(form_object_instance)

@@ -64,24 +64,29 @@ class Classification::GeneralSelection < ActiveRecord::Base
   # Prefix name for a form field in a record
   # @param record [UserBase] a standard user record, typically a form_object_instance
   # @return [String]
-  def self.prefix_name(record)
-    if record.model_data_type == :activity_log
+  def self.prefix_name(record, fallback_report: nil)
+    model_data_type = record.respond_to?(:model_data_type) ? record.model_data_type : :report
+
+    if model_data_type == :activity_log
       record.item_type_us
-    elsif record.model_data_type == :report
-      "report_#{record.definition.name.id_underscore}"
-    elsif record.model_data_type == :admin_model
+    elsif model_data_type == :report
+      definition = record.respond_to?(:definition) ? record.definition : fallback_report
+      "report_#{definition.name.id_underscore}"
+    elsif model_data_type == :admin_model
       "admin/#{record.admin_item_type_us}"
     else
       record.item_type_us.pluralize
     end
+  rescue StandardError
+    record.class.name.ns_underscore
   end
 
   # Quick check if a field in a record is a general selection type
   # @param record [UserBase] a standard UserBase instance, typically a form_object_instance in a view
   # @param field_name [String | Symbol] field name to check
   # @return [Boolean]
-  def self.exists_for?(record, field_name)
-    item_types.include?(:"#{prefix_name(record)}_#{field_name}")
+  def self.exists_for?(record, field_name, prefix: nil)
+    item_types.include?(:"#{prefix || prefix_name(record)}_#{field_name}")
   end
 
   #

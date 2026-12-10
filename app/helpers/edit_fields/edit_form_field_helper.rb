@@ -105,13 +105,17 @@ module EditFields
         ckey = "edit_form_field--#{form_object_instance.class.name}--#{curr_field_name_sym}"
         if @gs_exists[ckey].nil?
           @gs_exists[ckey] =
-            !!Classification::GeneralSelection.exists_for?(form_object_instance, curr_field_name_sym)
+            !!Classification::GeneralSelection.exists_for?(
+              form_object_instance,
+              curr_field_name_sym,
+              prefix: general_selection_name
+            )
         end
         gs_exists = @gs_exists[ckey]
 
         if gs_exists
           gs_item_type = "#{general_selection_name}_#{field_name_sym}"
-          is_report = form_object_instance.model_data_type == :report
+          is_report = report_form_model?(form_object_instance)
 
           if is_report
             # For reports, try to get the general selection with quiet_fail
@@ -144,7 +148,8 @@ module EditFields
         end
       end
 
-      if !got && (form_object_instance.model_data_type == :external_identifier)
+      if !got && form_object_instance.respond_to?(:model_data_type) &&
+         form_object_instance.model_data_type == :external_identifier
 
         unless @already_shown_external_id
           got = render partial: 'common_templates/edit_fields/is_external_id',
@@ -235,7 +240,7 @@ module EditFields
     end
 
     def report_item_type_requires_general_selection_error?(form_object_instance)
-      return false unless form_object_instance.model_data_type == :report
+      return false unless report_form_model?(form_object_instance)
 
       table_name = form_object_instance.class.table_name
       @report_item_type_requires_general_selection_error ||= {}
@@ -251,6 +256,11 @@ module EditFields
     rescue StandardError => e
       Rails.logger.warn("Failed to detect report view handler for general selection fallback: #{e}")
       false
+    end
+
+    def report_form_model?(form_object_instance)
+      !form_object_instance.respond_to?(:model_data_type) ||
+        form_object_instance.model_data_type == :report
     end
   end
 end
