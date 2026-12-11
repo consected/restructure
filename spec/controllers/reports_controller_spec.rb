@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Purpose: Controller specs for ReportsController, covering report lookup, JSON output,
-# authorization and ownership for direct report-table edits, and YAML-to-JSON persistence (issues #1651, #1663).
+# authorization and ownership for direct report-table edits, and YAML-to-JSON persistence (issues #1651, #1663, #1675).
 
 require 'rails_helper'
 
@@ -637,6 +637,22 @@ RSpec.describe ReportsController, type: :controller do
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body).to have_key('report_item')
+    end
+
+    it 'returns create validation errors as JSON with status 422, as for update' do
+      report = make_report_editable('general_selections', 'item_type,name,value,position')
+      sign_in_as_admin(@admin)
+
+      create_report_item(
+        report,
+        item_type: "report_edit_issue_1675_#{SecureRandom.hex(4)}",
+        name: '',
+        value: "issue_1675_#{SecureRandom.hex(4)}",
+        position: 1
+      )
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to have_key('name')
     end
 
     it 'converts submitted YAML to JSON when creating a plain audit model' do

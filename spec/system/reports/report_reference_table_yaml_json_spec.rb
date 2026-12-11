@@ -6,6 +6,8 @@
 #
 # Expected: YAML typed into the code editor is stored as a Hash in the json column.
 # Actual (before the fix): the YAML text is stored as a JSON string.
+#
+# Also covers issue #1675: a create that fails validation shows the validation errors in a flash.
 
 require 'rails_helper'
 
@@ -84,6 +86,15 @@ describe 'report edit of reference data table with YAML json field', js: true, d
     expect(page).to have_css("#{edit_row} .CodeMirror", wait: 10)
   end
 
+  def open_new_row
+    # As for open_edit_row, the first click can be swallowed while the page settles
+    3.times do
+      find('#report-item-new .report-new-item-btn', wait: 10).click
+      break if page.has_css?('tr.report-item-edit button.report-edit-submit', wait: 5)
+    end
+    expect(page).to have_css('tr.report-item-edit button.report-edit-submit', wait: 10)
+  end
+
   it 'saves YAML typed into the code editor as a Hash in the json column when updating a row' do
     run_report
     open_edit_row(@log.id)
@@ -135,6 +146,20 @@ describe 'report edit of reference data table with YAML json field', js: true, d
     created = Admin::AdminActionLog.where.not(id: before_ids).order(:id).last
     expect(created).to be_present
     expect(created.new_value).to eq('name' => 'Created', 'enabled' => true)
+  end
+
+  it 'shows create validation errors in a flash and keeps the new row open when a required field is blank' do
+    run_report
+
+    before_ids = Admin::AdminActionLog.pluck(:id)
+    open_new_row
+
+    find('tr.report-item-edit button.report-edit-submit').click
+
+    expect(page).to have_css('.alert-warning', text: "can't be blank", wait: 10)
+    expect(page).to have_css('tr.report-item-edit')
+    expect(page).not_to have_content('Results are out of date')
+    expect(Admin::AdminActionLog.where.not(id: before_ids)).to be_empty
   end
 
   it 'shows a YAML list containing markup as escaped JSON text in the row, not as HTML' do
