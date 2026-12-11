@@ -628,6 +628,55 @@ RSpec.describe ReportsController, type: :controller do
       expect(item.prev_value).to eq('status' => 'original')
     end
 
+    it 'renders edited JSON fields as YAML cell HTML only when the option is enabled' do
+      item = Admin::AdminActionLog.create!(
+        admin_id: @admin.id,
+        item_id: @admin.id,
+        item_type: 'admin',
+        action: 'update',
+        url: '/admin/admins',
+        prev_value: { 'status' => 'original' },
+        new_value: { 'status' => 'before' }
+      )
+      report = make_report_editable('admin_action_logs', 'new_value')
+      sign_in_as_admin(@admin)
+
+      update_report_item(report, item, new_value: "status: after\n")
+      expect(response.parsed_body['cell_html']).to eq({})
+
+      report.options = <<~YAML
+        view_options:
+          show_all_json_as_yaml: true
+        column_options:
+          show_as:
+            new_value: fixed-pre
+      YAML
+      report.save!
+      update_report_item(report, item, new_value: "status: final\n")
+
+      cell_html = response.parsed_body['cell_html']
+      expect(cell_html.keys).to eq(['prev_value'])
+      expect(cell_html['prev_value']).to include('class="report-yaml__editor"', 'status: original')
+    end
+
+    it 'renders edited boolean fields as checkbox cell HTML only when the option is enabled' do
+      item = Classification::College.create!(
+        current_user: @user,
+        name: "Issue 1669 original #{SecureRandom.hex(4)}"
+      )
+      report = make_report_editable('colleges', 'disabled')
+      sign_in_as_admin(@admin)
+
+      update_report_item(report, item, disabled: true)
+      expect(response.parsed_body['cell_html']).not_to have_key('disabled')
+
+      report.options = "view_options:\n  show_all_booleans_as_checkboxed: true"
+      report.save!
+      update_report_item(report, item, disabled: true)
+
+      expect(response.parsed_body.dig('cell_html', 'disabled')).to include('report-val-checked')
+    end
+
     it 'saves a create posted without report params, as it did before YAML translation was added' do
       report = make_report_editable('admin_action_logs', 'url,new_value')
       sign_in_as_admin(@admin)

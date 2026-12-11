@@ -171,7 +171,7 @@ class ReportsController < UserBaseController
     @report_item.updated_from_report! if @report_item.respond_to?(:updated_from_report!)
     if @report_item.update!(secure_params)
       refresh_updated_data
-      render json: { report_item: @report_item, json_fields: json_field_names }
+      render json: report_item_response
     else
       logger.warn "Error updating #{@report_item}: #{@report_item.errors.inspect}"
       flash.now[:warning] = "Error updating #{@report_item}: #{error_message}"
@@ -186,7 +186,7 @@ class ReportsController < UserBaseController
     @report_item.force_save! if current_admin && @report_item.respond_to?(:force_save!)
     if @report_item.save
       refresh_updated_data
-      render json: { report_item: @report_item, json_fields: json_field_names }
+      render json: report_item_response
     else
       logger.warn "Error creating #{@report_item}: #{@report_item.errors.inspect}"
       flash.now[:warning] = "Error creating #{@report_item}: #{error_message}"
@@ -519,6 +519,34 @@ class ReportsController < UserBaseController
   # Names of the json/jsonb columns of the report's edit model, so the edit response can show their values as JSON text
   def json_field_names
     @report_item.class.columns_hash.values.select { |column| %i[json jsonb].include?(column.type) }.map(&:name)
+  end
+
+  # The edited item, with the HTML for cells that the results table shows as YAML or checkboxes, so the edited row
+  # is shown in the same way as the table
+  def report_item_response
+    {
+      report_item: @report_item,
+      json_fields: json_field_names,
+      cell_html: edited_cell_html
+    }
+  end
+
+  # HTML for cells whose show_as is yaml or checkbox, from an explicit column show_as or an automatic view option.
+  # The tag wrapping matches the results table, which uses the cell's html_tag.
+  def edited_cell_html
+    report_options = @report.report_options
+    view_options = report_options.view_options
+    explicit_show_as = report_options.column_options.show_as.to_h
+    columns = @report_item.class.columns_hash
+
+    @report_item.attributes.each_with_object({}) do |(name, value), html|
+      show_as = explicit_show_as[name] || Reports::AutomaticShowAs.for_value(view_options, columns[name]&.type, value)
+      next unless %w[yaml checkbox].include?(show_as)
+
+      cell = ReportResults::ReportsCommonResultCell.new(nil, value, name, nil, show_as, nil)
+      tag = cell.html_tag
+      html[name] = tag ? "<#{tag}>#{cell.view_content}</#{tag}>" : cell.view_content
+    end
   end
 
   # Only apply translations for fields permitted for this report, so JSON columns outside its edit fields

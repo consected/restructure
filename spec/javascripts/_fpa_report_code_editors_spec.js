@@ -1,5 +1,6 @@
 // Purpose: verify that report edit rows with code editor fields load CodeMirror on demand, and set up each editor,
-// only when needed. Rows without code editor fields must not load CodeMirror.
+// only when needed. Rows without code editor fields must not load CodeMirror. Also verify that edited JSON and
+// boolean cells retain their configured YAML and checkbox presentation.
 describe('report code editors', function () {
   var savedCodeMirror;
   var $row;
@@ -74,6 +75,22 @@ describe('report code editors', function () {
     expect(window.CodeMirror.fromTextArea).toHaveBeenCalled();
   });
 
+  it('initialises YAML result textareas as read-only CodeMirror editors', function () {
+    var cm = fakeCodeMirror();
+    var fromTextArea = jasmine.createSpy('fromTextArea').and.returnValue(cm);
+    window.CodeMirror = { fromTextArea: fromTextArea };
+    $row = $('<table><tr><td><div class="report-yaml">' +
+      '<textarea class="report-yaml__editor" data-read-only="true"></textarea>' +
+      '</div></td></tr></table>').appendTo(document.body).find('tr');
+
+    _fpa.postprocessors_reports.setup_code_editors($row);
+
+    expect(fromTextArea).toHaveBeenCalledWith(
+      $row.find('textarea')[0],
+      jasmine.objectContaining({ mode: 'yaml', readOnly: true })
+    );
+  });
+
   it('leaves the editors as plain text areas and warns when CodeMirror fails to load', function () {
     spyOn($, 'ajax').and.returnValue($.Deferred().reject().promise());
     spyOn(console, 'warn');
@@ -99,5 +116,75 @@ describe('report code editors', function () {
     loading.resolve();
 
     expect(fromTextArea).not.toHaveBeenCalled();
+  });
+
+  describe('edited report rows', function () {
+    var $table;
+
+    beforeEach(function () {
+      jasmine.clock().install();
+      spyOn(_fpa.postprocessors_reports, 'report_format_result_cells');
+      spyOn(_fpa.postprocessors_reports, 'setup_code_editors');
+      spyOn(_fpa.form_utils, 'setup_secure_view_links');
+
+      $table = $('<table><thead><tr>' +
+        '<th class="table-header" data-col-name="metadata"></th>' +
+        '<th class="table-header" data-col-name="enabled"></th>' +
+        '</tr></thead><tbody><tr id="report-item-7">' +
+        '<td data-col-type="metadata" data-col-var-type="Hash"></td>' +
+        '<td data-col-type="enabled" data-col-var-type="TrueClass"></td>' +
+        '</tr></tbody></table>').appendTo(document.body);
+    });
+
+    afterEach(function () {
+      jasmine.clock().uninstall();
+      $table.remove();
+    });
+
+    it('shows server-rendered YAML cell HTML and sets up its editor after the row is updated', function () {
+      _fpa.postprocessors_reports.edit_report_result($table, {
+        report_item: { id: 7, metadata: { unsafe: '<b>bold</b>' } },
+        json_fields: ['metadata'],
+        cell_html: { metadata: '<div class="report-yaml"><textarea class="report-yaml__editor"></textarea></div>' }
+      });
+
+      expect($('#report-item-7 td[data-col-type="metadata"] .report-yaml__editor').length).toBe(1);
+      jasmine.clock().tick(50);
+      expect(_fpa.postprocessors_reports.setup_code_editors).toHaveBeenCalledWith($('#report-item-7'));
+    });
+
+    it('shows server-rendered checkbox cell HTML for a boolean field', function () {
+      _fpa.postprocessors_reports.edit_report_result($table, {
+        report_item: { id: 7, enabled: true },
+        json_fields: [],
+        cell_html: { enabled: '<div class="report-cb-inner"><span class="glyphicon glyphicon-check report-val-checked"></span></div>' }
+      });
+
+      expect($('#report-item-7 td[data-col-type="enabled"] .report-val-checked').length).toBe(1);
+    });
+
+    it('keeps JSON as escaped JSON text, never inserted as HTML, when no cell HTML is sent', function () {
+      _fpa.postprocessors_reports.edit_report_result($table, {
+        report_item: { id: 7, metadata: { name: '<b>value</b>' } },
+        json_fields: ['metadata'],
+        cell_html: {}
+      });
+
+      var $cell = $('#report-item-7 td[data-col-type="metadata"]');
+      expect($cell.find('b').length).toBe(0);
+      expect(JSON.parse($cell.text())).toEqual({ name: '<b>value</b>' });
+    });
+
+    it('keeps JSON scalar values as escaped text rather than YAML editors', function () {
+      _fpa.postprocessors_reports.edit_report_result($table, {
+        report_item: { id: 7, metadata: 5 },
+        json_fields: ['metadata'],
+        cell_html: {}
+      });
+
+      var $cell = $('#report-item-7 td[data-col-type="metadata"]');
+      expect($cell.find('.report-yaml__editor').length).toBe(0);
+      expect($cell.text()).toBe('5');
+    });
   });
 });
