@@ -166,13 +166,14 @@ class ReportsController < UserBaseController
   def update
     clean_secure_params
     set_report_item_admin
-    translate_report_params_to_persistable
+    translation_errors = translate_report_params_to_persistable
     @report_item.force_save! if current_admin && @report_item.respond_to?(:force_save!)
     @report_item.updated_from_report! if @report_item.respond_to?(:updated_from_report!)
-    if @report_item.update!(secure_params)
+    if translation_errors.empty? && @report_item.update(secure_params)
       refresh_updated_data
       render json: report_item_response
     else
+      add_translation_errors(translation_errors)
       logger.warn "Error updating #{@report_item}: #{@report_item.errors.inspect}"
       flash.now[:warning] = "Error updating #{@report_item}: #{error_message}"
       # edit form will continue to be displayed - return the error for JS flash
@@ -182,15 +183,17 @@ class ReportsController < UserBaseController
 
   def create
     set_report_item_admin
-    translate_report_params_to_persistable
+    translation_errors = translate_report_params_to_persistable
     @report_item.force_save! if current_admin && @report_item.respond_to?(:force_save!)
-    if @report_item.save
+    if translation_errors.empty? && @report_item.save
       refresh_updated_data
       render json: report_item_response
     else
+      add_translation_errors(translation_errors)
       logger.warn "Error creating #{@report_item}: #{@report_item.errors.inspect}"
       flash.now[:warning] = "Error creating #{@report_item}: #{error_message}"
-      edit
+      # as for update, the form stays displayed and the client shows the errors from the 422 response
+      render json: object_instance.errors, status: :unprocessable_entity
     end
   end
 
@@ -551,11 +554,14 @@ class ReportsController < UserBaseController
 
   # Only apply translations for fields permitted for this report, so JSON columns outside its edit fields
   # cannot be written, and remove them from mass-assignment parameters so raw YAML cannot overwrite the converted value.
+  # @return [Hash] field => message for each value that could not be translated. Those fields are not saved.
   def translate_report_params_to_persistable
     # Forms with no editable fields submit no record params, so there is nothing to translate
-    return unless params.key?(report_params_holder)
+    return {} unless params.key?(report_params_holder)
 
-    translated = Dynamic::FieldEditAs::Handler.new(@report_item, secure_params).translate_to_persistable
+    translation_errors = {}
+    translated = Dynamic::FieldEditAs::Handler.new(@report_item, secure_params)
+                                              .translate_to_persistable(errors: translation_errors)
 
     translated.each do |field, value|
       next unless secure_params.key?(field)
@@ -563,6 +569,15 @@ class ReportsController < UserBaseController
       @report_item.send("#{field}=", value)
       secure_params.delete(field)
     end
+
+    # The raw text of a field that failed must not be mass assigned
+    translation_errors.each_key { |field| secure_params.delete(field) }
+    translation_errors
+  end
+
+  # Add translation errors to the item, so they are returned against their fields as validation errors are
+  def add_translation_errors(translation_errors)
+    translation_errors.each { |field, message| @report_item.errors.add(field, message) }
   end
 
   # Resolve the report and parameterized table before authorization runs.

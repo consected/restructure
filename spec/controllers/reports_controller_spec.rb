@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Purpose: Controller specs for ReportsController, covering report lookup, JSON output,
-# authorization and ownership for direct report-table edits, and YAML-to-JSON persistence (issues #1651, #1663).
+# authorization and ownership for direct report-table edits, and YAML-to-JSON persistence (issues #1651, #1663, #1675).
 
 require 'rails_helper'
 
@@ -182,6 +182,24 @@ RSpec.describe ReportsController, type: :controller do
           current_admin: @admin
         )
       end
+    end
+
+    it 'returns update validation errors as JSON with status 422, as for create' do
+      item = Classification::GeneralSelection.create!(
+        current_admin: @admin,
+        item_type: "report_edit_issue_1675_#{SecureRandom.hex(4)}",
+        name: 'Issue 1675 update selection',
+        value: "issue_1675_#{SecureRandom.hex(4)}",
+        position: 1
+      )
+      report = make_report_editable('general_selections', 'name,position')
+      sign_in_as_admin(@admin)
+
+      update_report_item(report, item, name: '')
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to have_key('name')
+      expect(item.reload.name).to eq 'Issue 1675 update selection'
     end
 
     it 'sets the acting admin when updating an admin-controlled table' do
@@ -686,6 +704,62 @@ RSpec.describe ReportsController, type: :controller do
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body).to have_key('report_item')
+    end
+
+    it 'returns create validation errors as JSON with status 422, as for update' do
+      report = make_report_editable('general_selections', 'item_type,name,value,position')
+      sign_in_as_admin(@admin)
+
+      create_report_item(
+        report,
+        item_type: "report_edit_issue_1675_#{SecureRandom.hex(4)}",
+        name: '',
+        value: "issue_1675_#{SecureRandom.hex(4)}",
+        position: 1
+      )
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to have_key('name')
+    end
+
+    it 'returns a YAML parse error for the edited field as 422 JSON and does not save the item' do
+      item = Admin::AdminActionLog.create!(
+        admin_id: @admin.id,
+        item_id: @admin.id,
+        item_type: 'admin',
+        action: 'update',
+        url: '/admin/admins',
+        prev_value: { 'status' => 'original' },
+        new_value: { 'status' => 'before' }
+      )
+      report = make_report_editable('admin_action_logs', 'url,action,item_type,new_value')
+      sign_in_as_admin(@admin)
+
+      update_report_item(report, item, url: '/admin/changed', new_value: 'sadkfjhasdkfjkhj:{}asdfkjhsdf')
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to have_key('new_value')
+      expect(item.reload.url).to eq '/admin/admins'
+      expect(item.new_value).to eq('status' => 'before')
+    end
+
+    it 'returns a YAML parse error for the edited field as 422 JSON and does not create the item' do
+      report = make_report_editable('admin_action_logs', 'item_id,item_type,action,url,new_value')
+      sign_in_as_admin(@admin)
+      count = Admin::AdminActionLog.count
+
+      create_report_item(
+        report,
+        item_id: @admin.id,
+        item_type: 'admin',
+        action: 'create',
+        url: '/admin/created',
+        new_value: 'sadkfjhasdkfjkhj:{}asdfkjhsdf'
+      )
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to have_key('new_value')
+      expect(Admin::AdminActionLog.count).to eq count
     end
 
     it 'converts submitted YAML to JSON when creating a plain audit model' do
