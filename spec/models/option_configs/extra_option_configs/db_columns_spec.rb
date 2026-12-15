@@ -7,7 +7,8 @@ require './db/table_generators/dynamic_models_table'
 # Verifies Hash-like access ([], dig, keys, select, to_h), recognized key
 # warnings via NamedConfiguration, value type validation (type as string,
 # boolean flags for array/index/encrypted), and integration through
-# ExtraOptions.parse_config.
+# ExtraOptions.parse_config. Also verifies that a json column type produces a warning
+# (not an error), since json columns make updates fail (issue #1673).
 RSpec.describe 'ExtraOptionConfigs::DbColumns', type: :model do
   include MasterSupport
   include ModelSupport
@@ -65,6 +66,23 @@ RSpec.describe 'ExtraOptionConfigs::DbColumns', type: :model do
 
     it 'does not warn about recognized sub-keys' do
       instance = klass.new(email: { type: 'string', array: false, index: true, encrypted: false })
+      expect(instance.config_warnings).to be_empty
+    end
+
+    it 'warns that a json column fails on update and suggests jsonb' do
+      instance = klass.new(data: { type: 'json' })
+      expect(instance.config_warnings.length).to eq 1
+      expect(instance.config_warnings.first[:message]).to match(/data is configured as a json column.*type: jsonb/)
+      expect(instance.config_errors).to be_empty
+    end
+
+    it 'warns about a json type given as a symbol or in a different case, and json arrays' do
+      instance = klass.new(a: { type: :json }, b: { type: 'JSON' }, c: { type: 'json', array: true })
+      expect(instance.config_warnings.length).to eq 3
+    end
+
+    it 'does not warn about jsonb columns or fields with a name containing json' do
+      instance = klass.new(data: { type: 'jsonb' }, json: { type: 'jsonb' }, my_json: { type: 'string' })
       expect(instance.config_warnings).to be_empty
     end
   end

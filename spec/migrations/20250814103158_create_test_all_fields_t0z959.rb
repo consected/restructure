@@ -26,7 +26,7 @@ class CreateTestAllFieldsT0z959 < ActiveRecord::Migration[5.2]
         'updated_at' => { 'type' => 'datetime' },
         'a_timestamp' => { 'type' => 'integer' },
         'a_decimal' => { 'type' => 'string' },
-        'json' => { 'type' => 'json' },
+        'json' => { 'type' => 'jsonb' },
         'jsonb' => { 'type' => 'jsonb' },
         'college' => { 'type' => 'string' },
         'protocol_id' => { 'type' => 'integer' },

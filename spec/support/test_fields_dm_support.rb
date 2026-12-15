@@ -63,7 +63,7 @@ module TestFieldsDmSupport
         a_decimal:
           type: string
         json:
-          type: json
+          type: jsonb
         jsonb:
           type: jsonb
         college:

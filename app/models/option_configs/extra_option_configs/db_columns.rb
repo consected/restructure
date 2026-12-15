@@ -26,8 +26,25 @@ module OptionConfigs
 
       validate :validate_value_patterns
       validate :validate_hash_digest_class_values
+      validate :validate_json_column_types
 
       private
+
+      # PostgreSQL json columns have no equality operator, so the row comparison in the
+      # generated history update triggers fails on any update to the table.
+      def validate_json_column_types
+        return unless hash_configuration.is_a?(Hash)
+
+        each_config_entry do |field_name, value|
+          next unless value.is_a?(Hash) && value[:type].to_s.downcase == 'json'
+
+          add_validation_notice(field_name,
+                                "#{field_name} is configured as a json column. Updates to a table with a json " \
+                                'column fail, because PostgreSQL has no equality operator for json. ' \
+                                'Use type: jsonb instead. Changing the type to jsonb migrates an existing column.',
+                                level: :warn)
+        end
+      end
 
       def validate_hash_digest_class_values
         return unless hash_configuration.is_a?(Hash)
