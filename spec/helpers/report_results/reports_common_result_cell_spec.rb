@@ -16,6 +16,8 @@
 #   - Handles markdown format [text](url) correctly
 #   - Falls back to plain text when content doesn't match markdown link format
 #   - Handles nil and blank content gracefully
+# - #cell_content_for_yaml: Renders JSON-compatible Hash and Array values as escaped,
+#   read-only YAML CodeMirror editors.
 
 require 'rails_helper'
 
@@ -28,6 +30,46 @@ RSpec.describe ReportResults::ReportsCommonResultCell do
 
   def build_cell(content)
     described_class.new(table_name, content, col_name, col_tag, col_show_as, selection_options)
+  end
+
+  describe '#cell_content_for_yaml' do
+    let(:col_show_as) { 'yaml' }
+
+    it 'renders a Hash as escaped YAML with string keys in a read-only editor' do
+      html = build_cell({ unsafe: '<script>alert(1)</script>', nested: { enabled: true } })
+             .cell_content_for_yaml
+
+      expect(html).to include('class="report-yaml"')
+      expect(html).to include('class="report-yaml__editor"')
+      expect(html).to include('data-read-only="true"')
+      expect(html).to include('unsafe:')
+      expect(html).to include('enabled: true')
+      expect(html).not_to include(':unsafe:')
+      expect(html).to include('&lt;script&gt;alert(1)&lt;/script&gt;')
+      expect(html).not_to include('<script>')
+    end
+
+    it 'renders a JSON-encoded Array as YAML' do
+      html = build_cell('[{"name":"first"},{"name":"second"}]').cell_content_for_yaml
+
+      expect(YAML.safe_load(CGI.unescapeHTML(html[%r{<textarea[^>]*>(.*?)</textarea>}m, 1])))
+        .to eq([{ 'name' => 'first' }, { 'name' => 'second' }])
+    end
+  end
+
+  describe '#html_tag for YAML' do
+    it 'maps YAML to the nil wrapper tag for table, list, and common cells' do
+      classes = [
+        described_class,
+        ReportResults::ReportsTableResultCell,
+        ReportResults::ReportsListResultCell
+      ]
+
+      classes.each do |cell_class|
+        cell = cell_class.new(table_name, { 'name' => 'value' }, col_name, col_tag, 'yaml', selection_options)
+        expect(cell.html_tag).to be_nil
+      end
+    end
   end
 
   describe '#cell_content_for_embedded_block' do

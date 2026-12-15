@@ -3,14 +3,12 @@
 module ReportResults
   module ReportsListHelper
     #
-    # Generate the full table cell markup
+    # Generate the full list cell markup. Automatic show_as values from the view_options are set before the cell is
+    # built, so checkbox and yaml cells are rendered by the same code as explicit show_as values.
     def report_list_result_cell(field_num, col_content)
       orig_col_content = col_content
       col_name = report_column_name(field_num)
-
-      if @view_options&.show_all_booleans_as_checkboxed && [true, false].include?(col_content)
-        @show_as[col_name] ||= 'checkbox'
-      end
+      set_automatic_result_cell_show_as(field_num, col_content)
 
       table_name = @result_tables[field_num]
 
