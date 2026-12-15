@@ -117,7 +117,7 @@ describe 'master panel tabs across app type and user switches', js: true, driver
     finish_page_loading
     expect(page).to have_css('#use_app_type_select')
     find('#use_app_type_select').find("option[value='#{app_type.id}']").select_option
-    # The selector change navigates to /pages/home?use_app_type=<name> and reloads the app
+    # The selector submits use_app_type; the server persists it and redirects into its namespace.
     expect(page).to have_css("#use_app_type_select[data-app-type-id='#{app_type.id}']", wait: 30)
     finish_page_loading
   end

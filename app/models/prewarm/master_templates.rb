@@ -9,6 +9,11 @@ module Prewarm
       new.render_for(user, app_type)
     end
 
+    def self.script_name_for(app_type)
+      mount_prefix = Rails.application.config.relative_url_root.to_s.chomp('/')
+      "#{mount_prefix}/app_types/#{app_type.name}"
+    end
+
     # @param user [User] a real, persisted user - never mutated or saved
     # @param app_type [Admin::AppType] the app type to render for
     # @return [String, nil] the rendered partial, or nil if the render failed
@@ -16,11 +21,13 @@ module Prewarm
       prewarm_user = User.find(user.id)
       # In-memory only - deliberately never saved, so a warm pass can never change which
       # app type a real user is actually assigned to.
-      prewarm_user.app_type_id = app_type.id
+      prewarm_user.effective_app_type_id = app_type.id
 
       PrewarmController.prewarm_user = prewarm_user
-      fragment_cache_key = master_fragment_cache_key(prewarm_user)
-      rendered = PrewarmController.renderer.render(partial: 'masters/cache_search_results_template')
+      script_name = self.class.script_name_for(app_type)
+      fragment_cache_key = master_fragment_cache_key(prewarm_user, script_name)
+      renderer = PrewarmController.renderer.with_defaults('SCRIPT_NAME' => script_name)
+      rendered = renderer.render(partial: 'masters/cache_search_results_template')
       return rendered if fragment_cache_key.nil? || Rails.cache.exist?(fragment_cache_key)
 
       Rails.logger.warn(
@@ -39,11 +46,11 @@ module Prewarm
 
     private
 
-    def master_fragment_cache_key(user)
+    def master_fragment_cache_key(user, script_name)
       return unless Rails.configuration.action_controller.perform_caching
 
       # A user is its own pair; a fresh instance keeps the key independent of process-wide state
-      ::MasterTemplates::SkeletonSignature.new.cache_key(user_or_admin: user, paired_user: user)
+      ::MasterTemplates::SkeletonSignature.new.cache_key(user_or_admin: user, paired_user: user, script_name:)
     end
   end
 end

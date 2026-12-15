@@ -18,7 +18,7 @@ class MastersController < UserBaseController
     # search_params
     if search_params.nil? || search_params.empty?
       @no_masters = true
-      redirect_to '/masters/search/'
+      redirect_to namespaced_app_path('/masters/search/')
       return
     end
 

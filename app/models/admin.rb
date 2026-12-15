@@ -84,7 +84,7 @@ class Admin < ActiveRecord::Base
   def matching_user_app_type=(app_type)
     return unless matching_user
 
-    matching_user.app_type = app_type
+    matching_user.effective_app_type_id = app_type&.id
   end
 
   #

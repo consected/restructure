@@ -14,7 +14,7 @@ module Redcap
       # Use the supplied admin if requested or original admin
       project_admin.current_admin = project_admin.job_admin
       project_admin.current_user = project_admin.job_user
-      project_admin.current_user.app_type = project_admin.job_app_type
+      project_admin.current_user.effective_app_type_id = project_admin.job_app_type&.id
       project_admin.in_background_job = true
 
       raise FphsException, 'RedcapJobHandler: job admin is not set' unless project_admin.current_admin.is_a?(Admin)

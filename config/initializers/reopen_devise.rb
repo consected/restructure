@@ -82,7 +82,8 @@ Rails.application.config.to_prepare do
     res = @resource.validate_one_time_code code
 
     if res
-      redirect_to '/'
+      otp_return_to = session.delete("#{resource_name}_app_type_return_to")
+      redirect_to otp_return_to || stored_location_for(resource_name) || after_sign_in_path_for(@resource)
     else
       flash[:notice] = 'Two-Factor Authentication Code was incorrect. Wait for the code on your authenticator app to change, then try again.'
       redirect_to "/#{@resource_name.pluralize}/show_otp"
@@ -93,6 +94,7 @@ Rails.application.config.to_prepare do
     record = resource
 
     flash.discard if action_name == 'destroy'
+    session.delete("#{resource_name}_app_type_return_to") if record && !record.two_factor_setup_required?
 
     if record&.id && record.password_expiring_soon?
       pe = record.password_expiring_soon?
@@ -151,14 +153,15 @@ Rails.application.config.to_prepare do
     request = Rack::Request.new(env)
     user_token = ApiTokenHeaderAuth.user_token_from_request(request)
     user_email = ApiTokenHeaderAuth.user_email_from_request(request)
-    app_type = request.params['use_app_type']
+    app_type = env['restructure.app_type_ref']
 
     # Only log if this appears to be an API request
     if user_token.present? || user_email.present?
       # Strip newlines from user-supplied values to prevent log injection
       safe_email = (user_email || 'not_provided').gsub(/[\r\n]/, '')
       safe_app_type = (app_type || 'not_specified').gsub(/[\r\n]/, '')
-      log_message = "API authentication failed: path=#{request.path}, method=#{request.request_method}, " \
+      request_path = "#{request.script_name}#{request.path}"
+      log_message = "API authentication failed: path=#{request_path}, method=#{request.request_method}, " \
                     "user_email=#{safe_email}, app_type=#{safe_app_type}, " \
                     "reason=#{env['warden.options']&.dig(:reason) || 'unknown'}"
       Rails.logger.warn(log_message)

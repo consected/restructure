@@ -38,9 +38,14 @@ RSpec.describe PagesController, type: :controller do
 
     before_each_login_user
 
+    before do
+      request.env['SCRIPT_NAME'] = "/app_types/#{@user.app_type.name}"
+      request.env['restructure.app_type_ref'] = @user.app_type.name
+    end
+
     it 'redirects to search page' do
       get :index, params: {}
-      expect(response).to redirect_to '/masters/search'
+      expect(response).to redirect_to "/app_types/#{@user.app_type.name}/masters/search"
     end
   end
 
@@ -56,6 +61,11 @@ RSpec.describe PagesController, type: :controller do
     include MasterSupport
 
     before_each_login_user
+
+    before do
+      request.env['SCRIPT_NAME'] = "/app_types/#{@user.app_type.name}"
+      request.env['restructure.app_type_ref'] = @user.app_type.name
+    end
 
     let(:template_version) { controller.helpers.template_version }
 

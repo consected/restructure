@@ -6,6 +6,11 @@ RSpec.describe MastersController, type: :controller do
   include MasterSupport
   before_each_login_user
 
+  before do
+    request.env['SCRIPT_NAME'] = "/app_types/#{@user.app_type.name}"
+    request.env['restructure.app_type_ref'] = @user.app_type.name
+  end
+
   before :each do
     @admin, = ControllerMacros.create_admin
 
@@ -58,7 +63,7 @@ RSpec.describe MastersController, type: :controller do
   describe 'GET #index' do
     it 'returns jumps to search page when there are no params' do
       get :index
-      expect(response).to redirect_to '/masters/search/'
+      expect(response).to redirect_to "/app_types/#{@user.app_type.name}/masters/search/"
     end
 
     it 'searches MSID and returns nothing' do

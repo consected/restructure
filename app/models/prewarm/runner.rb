@@ -88,7 +88,10 @@ module Prewarm
 
     def warm_marker_path(user, app_type)
       marker_version = (@warm_marker_versions ||= {})[app_type.id] ||= begin
-        signature = skeleton_signature.signature(app_type_id: app_type.id)
+        signature = skeleton_signature.signature(
+          app_type_id: app_type.id,
+          script_name: Prewarm::MasterTemplates.script_name_for(app_type)
+        )
         # The epoch changes on any whole-cache clear, which leaves fragment caches cold
         Digest::SHA256.hexdigest([signature, Application.cache_epoch].join('-'))[0..31]
       end

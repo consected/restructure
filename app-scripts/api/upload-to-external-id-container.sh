@@ -73,8 +73,8 @@ fi
 
 function set_app_or_exit() {
   echo "Attempting initial connection to set app type to ${upload_app_type}"
-  local auth_string="use_app_type=${upload_app_type}&user_email=${upload_user_email}&user_token=${upload_user_token}"
-  local url="${upload_server}/reports?use_app_type=${upload_app_type}"
+  local auth_string="user_email=${upload_user_email}&user_token=${upload_user_token}"
+  local url="${upload_server}/app_types/${upload_app_type}/reports?${auth_string}"
   local app_set_res="$(curl ${curl_args} ${url})"
   res=$?
   if [ ${res} != 0 ]; then
@@ -93,8 +93,8 @@ function set_app_or_exit() {
 
 function get_upload_details() {
   local ext_id="$1"
-  local auth_string="use_app_type=${upload_app_type}&user_email=${upload_user_email}&user_token=${upload_user_token}"
-  local report_url="${upload_server}/reports/${report_name}.json?search_attrs%5Bsession_type%5D=${container_name}&search_attrs%5B${external_id_attribute}%5D=${ext_id}"
+  local auth_string="user_email=${upload_user_email}&user_token=${upload_user_token}"
+  local report_url="${upload_server}/app_types/${upload_app_type}/reports/${report_name}.json?search_attrs%5Bsession_type%5D=${container_name}&search_attrs%5B${external_id_attribute}%5D=${ext_id}"
   local url="${report_url}&${auth_string}"
   activities="$(curl ${curl_args} ${url})"
   res=$?

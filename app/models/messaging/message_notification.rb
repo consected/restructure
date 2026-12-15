@@ -748,7 +748,7 @@ module Messaging
               "User is not found for BatchUserEmail '#{Settings::BatchUserEmail}' for message notifications"
       end
 
-      @batch_user.app_type = Settings.bulk_msg_app
+      @batch_user.effective_app_type_id = Settings.bulk_msg_app&.id
       @batch_user
     end
 

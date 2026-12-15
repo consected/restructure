@@ -189,7 +189,7 @@ class Admin
         previous_matching_user_app_type = matching_user&.app_type
         # Save before the import transaction so threaded migrations can acquire the users table lock.
         admin.matching_user_app_type = app_type
-        matching_user&.save!
+        matching_user&.persist_app_type!(app_type.id)
 
         run_import_transaction
         imported_app_type = finalize_import_results(results)
@@ -779,7 +779,7 @@ class Admin
       return unless matching_user
 
       admin.matching_user_app_type = previous_app_type
-      matching_user.save!
+      matching_user.persist_app_type!(previous_app_type&.id)
     rescue StandardError => e
       Rails.logger.error "Failed to restore matching user app type after import: #{e.message}"
       raise if raise_on_failure
