@@ -213,7 +213,7 @@ class Admin::UserRole < Admin::AdminBase
     return true if disabled?
 
     tu = User.template_user
-    tu.effective_app_type_id = app_type.id
+    tu.effective_app_type_id = app_type&.id
     self.class.add_to_role tu, app_type, role_name, current_admin
   end
 

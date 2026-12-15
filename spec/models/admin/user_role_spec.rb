@@ -4,7 +4,7 @@ require 'rails_helper'
 
 # Model tests for Admin::UserRole, covering role assignment, querying,
 # copying roles between users, and clearing all roles for a user
-# in a specific app type (issue #671).
+# in a specific app type (issue #671), including global roles without an app type.
 RSpec.describe Admin::UserRole, type: :model do
   include ModelSupport
   include PlayerInfoSupport
@@ -304,6 +304,18 @@ RSpec.describe Admin::UserRole, type: :model do
 
       result = Admin::UserRole.clear_user_roles(user_no_roles, app_type_empty, @admin)
       expect(result).to eq []
+    end
+
+    it 'saves template roles when a global role has no app type' do
+      create_admin
+      user, = create_user
+      role_name = "global_role_#{SecureRandom.hex(4)}"
+
+      role = described_class.create!(current_admin: @admin, app_type: nil, user:, role_name:)
+
+      expect(role.app_type_id).to be_nil
+      template_role = described_class.find_by!(app_type: nil, user: User.template_user, role_name:)
+      expect(template_role).to be_present
     end
   end
 end
