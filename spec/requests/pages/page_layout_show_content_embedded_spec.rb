@@ -116,6 +116,7 @@ RSpec.describe 'PageLayouts show_content embedded view', type: :request do
     expect(response.body.index(below_header)).to be < response.body.index('help-embedded-content')
     expect(response.body.index('help-embedded-content')).to be < response.body.index(above_footer)
     expect(response.body).to include('class="help-open-in-new-tab"')
-    expect(response.body).to include('href="/content/page/library/slug#open-in-new-tab"')
+    expected_content_path = namespaced_path(@user.app_type, '/content/page/library/slug')
+    expect(response.body).to include("href=\"#{expected_content_path}#open-in-new-tab\"")
   end
 end

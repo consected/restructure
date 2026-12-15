@@ -45,10 +45,14 @@ RSpec.describe 'Nav help button library by context (issue #1620)', type: :reques
       get '/masters/search'
       expect(response).to have_http_status(:ok)
 
-      expect(path_from_nav_help_button).to eq "/help/app_reference/#{@user.app_type.name.id_underscore}/0_introduction"
+      expected_path = namespaced_path(
+        @user.app_type, "/help/app_reference/#{@user.app_type.name.id_underscore}/0_introduction"
+      )
+      expect(path_from_nav_help_button).to eq(expected_path)
     end
 
     it 'keeps the admin index page help button leading to admin_reference' do
+      without_app_type_namespace!
       get '/pages'
       expect(response).to have_http_status(:ok)
 
@@ -58,6 +62,7 @@ RSpec.describe 'Nav help button library by context (issue #1620)', type: :reques
     it 'keeps the help button leading to admin_reference on admin namespace pages' do
       get '/admin/reference_data'
       expect(response).to have_http_status(:ok)
+      expect(request.script_name).to be_blank
 
       expect(path_from_nav_help_button).to start_with '/help/admin_reference/'
     end
@@ -73,7 +78,7 @@ RSpec.describe 'Nav help button library by context (issue #1620)', type: :reques
       get '/masters/search'
       expect(response).to have_http_status(:ok)
 
-      expect(path_from_nav_help_button).to start_with '/help/app_reference/'
+      expect(path_from_nav_help_button).to start_with(namespaced_path(@user.app_type, '/help/app_reference/'))
     end
   end
 end

@@ -42,7 +42,7 @@ class ApplicationController < ActionController::Base
     signed_in_user = current_user
     signed_in_admin = current_admin
     unless signed_in_user || signed_in_admin
-      store_namespaced_auth_location(:user) if request.format.html?
+      store_namespaced_auth_location(:user) if request.get? && request.format.html?
       redirect_to namespaced_auth_path(:new_user_session_path)
     end
     true
@@ -86,10 +86,7 @@ class ApplicationController < ActionController::Base
     return path unless request.script_name.present? && path.is_a?(String) && path.start_with?('/')
     return path if path.start_with?("#{request.script_name}/") || path.start_with?('/app_types/')
 
-    unscoped = AppTypeNamespaceMiddleware::UNSCOPED_ROUTE_PREFIXES.any? do |prefix|
-      path == prefix || path.start_with?("#{prefix}/")
-    end
-    return path if unscoped
+    return path if AppTypeNamespaceMiddleware.unscoped_path?(path)
 
     "#{request.script_name}#{path}"
   end

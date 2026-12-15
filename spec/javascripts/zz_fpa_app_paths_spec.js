@@ -24,6 +24,16 @@ describe('app namespace paths', function () {
     expect(_fpa.current_app_namespace()).toBe('');
   });
 
+  it('preserves percent-encoded app type names while rewriting and relativizing paths', function () {
+    window.history.pushState({}, '', '/app_types/test%20esign/masters/search');
+
+    expect(_fpa.current_app_namespace()).toBe('/app_types/test%20esign');
+    expect(_fpa.app_path('/masters/search')).toBe('/app_types/test%20esign/masters/search');
+    expect(_fpa.app_path('/app_types/test%20esign/reports')).toBe('/app_types/test%20esign/reports');
+    expect(_fpa.app_relative_path('/app_types/test%20esign/content/help.md'))
+      .toBe('/content/help.md');
+  });
+
   it('adds the current namespace once and preserves query strings and fragments', function () {
     expect(_fpa.app_path('/reports/summary?sort=name#results'))
       .toBe('/app_types/study-info/reports/summary?sort=name#results');
@@ -57,6 +67,8 @@ describe('app namespace paths', function () {
       '/healthz',
       '/pages/version.json',
       '/favicon.ico',
+      '/sounds/session-warning-beep.wav',
+      '/handlebars-test/gen-abc123/templates/x.js',
       '/robots.txt',
       '/child_error_reporter'
     ].forEach(function (path) {

@@ -94,7 +94,8 @@ class NfsStorePrepareDownloadJob < ApplicationJob
 
   def download_link(token, app_type_id)
     app_type = Admin::AppType.find(app_type_id)
-    "#{Settings::BaseUrl}/app_types/#{app_type.name}/nfs_store/downloads/prepared/#{token}"
+    "#{Settings::BaseUrl.chomp('/')}#{AppTypeNamespaceMiddleware.namespace_for(app_type)}" \
+      "/nfs_store/downloads/prepared/#{token}"
   end
 
   # Format here rather than in the template, since template formatters on nested

@@ -11,7 +11,7 @@ module Prewarm
 
     def self.script_name_for(app_type)
       mount_prefix = Rails.application.config.relative_url_root.to_s.chomp('/')
-      "#{mount_prefix}/app_types/#{app_type.name}"
+      "#{mount_prefix}#{AppTypeNamespaceMiddleware.namespace_for(app_type)}"
     end
 
     # @param user [User] a real, persisted user - never mutated or saved

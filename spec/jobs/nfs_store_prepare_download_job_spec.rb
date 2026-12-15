@@ -18,7 +18,7 @@ RSpec.describe NfsStorePrepareDownloadJob, type: :job do
 
   before do
     @user, = create_user
-    @other_app_type = create_app_type(name: "prepared-download-app-#{SecureRandom.hex(4)}",
+    @other_app_type = create_app_type(name: "prepared download app-#{SecureRandom.hex(4)}",
                                       label: 'Prepared download app')
     FileUtils.mkdir_p(root)
     File.write(source_path, 'download content')
@@ -67,7 +67,8 @@ RSpec.describe NfsStorePrepareDownloadJob, type: :job do
     expect(Messaging::MessageNotification).to have_received(:create!).with(hash_including(
                                                                              content_template_name: 'ready', extra_substitutions_data: hash_including(
                                                                                download_link: include(
-                                                                                 "/app_types/#{@other_app_type.name}/nfs_store/downloads/prepared/"
+                                                                                 "#{AppTypeNamespaceMiddleware.namespace_for(@other_app_type)}" \
+                                                                                 '/nfs_store/downloads/prepared/'
                                                                                )
                                                                              )
                                                                            ))

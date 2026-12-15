@@ -1,6 +1,10 @@
 class Imports::ImportsController < ApplicationController
   include ParentHandler
+
   before_action :authenticate_user_or_admin!
+
+  include AppTypeChange
+
   before_action :authorized?
 
   before_action :set_import, only: %i[show edit update destroy]

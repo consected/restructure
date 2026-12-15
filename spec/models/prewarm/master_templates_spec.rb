@@ -83,6 +83,14 @@ RSpec.describe Prewarm::MasterTemplates do
     expect { described_class.render_for(@user, @app_type) }.not_to raise_error
   end
 
+  it 'encodes a spaced app type name in the renderer script name' do
+    spaced_app_type = create_app_type(name: "prewarm app #{SecureRandom.hex(4)}", label: 'Prewarm app')
+    mount_prefix = Rails.application.config.relative_url_root.to_s.chomp('/')
+
+    expect(described_class.script_name_for(spaced_app_type))
+      .to eq("#{mount_prefix}/app_types/#{ERB::Util.url_encode(spaced_app_type.name).tr('+', '%20')}")
+  end
+
   it 'renders the cache-owning outer partial so the Rails fragment is prewarmed' do
     expect(PrewarmController.renderer).to receive(:with_defaults)
       .with('SCRIPT_NAME' => Prewarm::MasterTemplates.script_name_for(@app_type)).and_call_original
