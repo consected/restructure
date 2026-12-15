@@ -230,7 +230,7 @@ describe 'master tabs access control filtering', js: true, driver: $browser_driv
         click_link 'Nav Test Report 1'
       end
       finish_page_loading
-      expect(page).to have_current_path("/reports/#{@reports[0].name}")
+      expect(page.current_path).to match(%r{\A/app_types/[^/]+/reports/#{Regexp.escape(@reports[0].name)}\z})
 
       # Go back and test another report link
       visit "/masters/#{@master.id}"
@@ -244,7 +244,7 @@ describe 'master tabs access control filtering', js: true, driver: $browser_driv
         click_link 'Nav Test Report 4'
       end
       finish_page_loading
-      expect(page).to have_current_path("/reports/#{@reports[3].name}")
+      expect(page.current_path).to match(%r{\A/app_types/[^/]+/reports/#{Regexp.escape(@reports[3].name)}\z})
     end
   end
 
@@ -289,7 +289,7 @@ describe 'master tabs access control filtering', js: true, driver: $browser_driv
         click_link 'Nav Test Report 1'
       end
       finish_page_loading
-      expect(page).to have_current_path("/reports/#{@reports[0].name}")
+      expect(page.current_path).to match(%r{\A/app_types/[^/]+/reports/#{Regexp.escape(@reports[0].name)}\z})
     end
   end
 

@@ -56,7 +56,7 @@ _fpa.activity_logs.save_action = class {
   go_to_master() {
     var master_id = this.master_id;
 
-    _fpa.send_ajax_request("/masters.json?master[id]=" + master_id + "&commit=search", {
+    _fpa.send_ajax_request(_fpa.app_path("/masters.json?master[id]=" + master_id + "&commit=search"), {
       try_app_callback: function (el, data) {
         _fpa.hide_modal(1);
 
@@ -76,7 +76,7 @@ _fpa.activity_logs.save_action = class {
   }
 
   redirect_to_url() {
-    window.location.href = this.action_value
+    window.location.href = _fpa.app_path(this.action_value)
   }
 
   create_next_creatable() {

@@ -21,6 +21,8 @@ require 'rails_helper'
 # These system specs exercise the full stack (viewable_tables caching, template
 # generation, Handlebars compilation and client-side rendering) in single examples that:
 # - switch a user between two app types and verify the correct tabs are shown in each
+# - verify the navbar switch and all master/search/tab navigation retain the URL namespace
+# - open two app namespaces in separate browser tabs and verify each keeps its own app context
 # - switch between two users with different access and verify per-user tabs are correct
 # - (issue #1400 Phase 1) repeat logins/app-loads across multiple users as SMOKE coverage
 #   that widening the UAC/role cache-key scope to include app_type_id: nil rows did not
@@ -106,9 +108,14 @@ describe 'master panel tabs across app type and user switches', js: true, driver
 
   def login_as(user, password)
     @user = User.find(user.id)
+    @active_app_type = @user.app_type
     @good_email = @user.email
     @good_password = password
     login
+  end
+
+  def app_namespace(app_type)
+    "/app_types/#{app_type.name}"
   end
 
   # Switch the current user's app type through the navbar app selector,
@@ -119,14 +126,17 @@ describe 'master panel tabs across app type and user switches', js: true, driver
     find('#use_app_type_select').find("option[value='#{app_type.id}']").select_option
     # The selector submits use_app_type; the server persists it and redirects into its namespace.
     expect(page).to have_css("#use_app_type_select[data-app-type-id='#{app_type.id}']", wait: 30)
+    @active_app_type = app_type
+    expect(page.current_path).to start_with("#{app_namespace(app_type)}/")
     finish_page_loading
   end
 
   # Navigate to the master record search result and expand it so tabs are rendered
   def expand_test_master
-    visit "/masters/search?utf8=%E2%9C%93&nav_q_id=#{@master_id}"
+    visit "#{app_namespace(@active_app_type)}/masters/search?utf8=%E2%9C%93&nav_q_id=#{@master_id}"
     dismiss_modal
     finish_page_loading
+    expect(page.current_path).to start_with("#{app_namespace(@active_app_type)}/")
     expect(page).to have_css("#master-#{@master_id}")
     expand_master_record(master_id: @master_id)
     finish_page_loading
@@ -192,6 +202,53 @@ describe 'master panel tabs across app type and user switches', js: true, driver
     expand_test_master
     expect(page).to have_css("a[data-panel-tab='#{PanelA}']", wait: 15)
     expect(page).not_to have_css("a[data-panel-tab='#{PanelB}']")
+  end
+
+  it 'keeps search, master links, and panel navigation in the active namespace' do
+    login_as @user1, @user1_password
+    expand_test_master
+
+    expect(page.current_path).to include("#{app_namespace(@app_type_a)}/masters/search")
+    expect(page).to have_css("a[data-panel-tab='#{PanelA}']")
+
+    visit "#{app_namespace(@app_type_a)}/masters/#{@master_id}"
+    finish_page_loading
+    expect(page).to have_current_path("#{app_namespace(@app_type_a)}/masters/#{@master_id}")
+
+    expand_test_master
+    panel_tab = find("a[data-panel-tab='#{PanelA}']")
+    scroll_into_view(panel_tab)
+    panel_tab.click
+    finish_page_loading
+    expect(page.current_path).to include("#{app_namespace(@app_type_a)}/masters/search")
+    expect(page).to have_css("a[data-panel-tab='#{PanelA}']")
+    expect(page).to have_css("#master-#{@master_id}-main-container")
+  end
+
+  it 'keeps two app namespaces independent in separate browser tabs' do
+    login_as @user1, @user1_password
+    expand_test_master
+    expect(page).to have_css("a[data-panel-tab='#{PanelA}']")
+
+    original_window = page.current_window
+    second_window = open_new_window
+    within_window(second_window) do
+      visit "#{app_namespace(@app_type_b)}/masters/search?utf8=%E2%9C%93&nav_q_id=#{@master_id}"
+      finish_page_loading
+      expand_master_record(master_id: @master_id)
+      finish_page_loading
+
+      expect(page.current_path).to include("#{app_namespace(@app_type_b)}/masters/search")
+      expect(page).to have_css("a[data-panel-tab='#{PanelB}']")
+      expect(page).not_to have_css("a[data-panel-tab='#{PanelA}']")
+    end
+
+    within_window(original_window) do
+      expect(page.current_path).to include("#{app_namespace(@app_type_a)}/masters/search")
+      expect(page).to have_css("a[data-panel-tab='#{PanelA}']")
+      expect(page).not_to have_css("a[data-panel-tab='#{PanelB}']")
+    end
+    within_window(second_window) { page.driver.browser.close }
   end
 
   it 'shows the correct master panel tabs for each user when switching users within a session' do

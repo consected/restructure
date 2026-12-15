@@ -2,7 +2,7 @@ _nfs_store.uploader = function ($outer) {
   'use strict';
 
   var fileupload_config = {
-    url: '/nfs_store/chunk',
+    url: _fpa.app_path('/nfs_store/chunk'),
     dataType: 'json',
     autoUpload: false,
     dropZone: $outer.find('.upload-dropzone'),

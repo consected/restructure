@@ -953,16 +953,17 @@ _fpa.form_utils = {
 
     inner.each(function () {
       var href = $(this).attr('href');
+      var relative_href = href ? _fpa.app_relative_path(href) : '';
       if (
         href &&
-        href.indexOf('/nfs_store/downloads') >= 0 &&
+        relative_href.indexOf('/nfs_store/downloads') >= 0 &&
         $(this).parents('.nfs-store-container-block').length == 0
       ) {
         $(this).addClass('use-secure-view');
       } else if (
         href &&
-        href.indexOf('/redcap/project_user_requests/') >= 0 &&
-        href.indexOf('/download_field_file/') >= 0 &&
+        relative_href.indexOf('/redcap/project_user_requests/') >= 0 &&
+        relative_href.indexOf('/download_field_file/') >= 0 &&
         !$(this).hasClass('redcap-file-use-secure-view')
       ) {
         $(this).addClass('redcap-file-use-secure-view');
