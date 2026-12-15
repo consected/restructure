@@ -2,6 +2,7 @@
 
 require 'rails_helper'
 
+# Purpose: Ensure master creation and player-data entry continue through namespaced UI URLs.
 describe 'advanced search', js: true, driver: $browser_driver do
   include ModelSupport
   include MasterDataSupport
@@ -351,19 +352,19 @@ describe 'advanced search', js: true, driver: $browser_driver do
     finish_player_data_ajax
     expect(page).not_to have_css('form.edit_player_info, form#new_player_info', wait: 10)
 
-    expect(page).to have_css("a[href='/masters/new']")
+    expect(page).to have_css("a[href$='/masters/new']")
 
-    create_master_link = find("a[href='/masters/new']", text: 'Create Master')
+    create_master_link = find("a[href$='/masters/new']", text: 'Create Master')
     wait_for_ui_to_settle
     scroll_into_view(create_master_link)
     create_master_link.click
-    expect(page).to have_current_path('/masters/new', wait: 10)
+    expect(page).to have_current_path(%r{\A/app_types/[^/]+/masters/new\z}, wait: 10)
     expect(page).to have_css('#new_master', wait: 10)
 
     within '#new_master' do
       click_button 'Create'
     end
-    expect(page).to have_current_path(%r{\A/masters/\d+\z}, wait: 10)
+    expect(page).to have_current_path(%r{\A/app_types/[^/]+/masters/\d+\z}, wait: 10)
 
     # edit player info data
 
@@ -427,7 +428,7 @@ describe 'advanced search', js: true, driver: $browser_driver do
 
     # create Master
 
-    expect(page).to have_css("a[href='/masters/new']")
+    expect(page).to have_css("a[href$='/masters/new']")
 
     click_link 'Create Master'
     expect(page).to have_css('#new_master', wait: 10)
