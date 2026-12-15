@@ -1,0 +1,72 @@
+# App Type URL Namespaces
+
+Each request selects its app type through a URL namespace: `/app_types/<app type name or id>/<path>`.
+This lets several browser tabs, or several servers sharing the `ml_app.users` table, use different apps
+at the same time. The `users.app_type_id` column is no longer the "current app" for a request.
+
+## How it works
+
+- `AppTypeNamespaceMiddleware` (`lib/app_type_namespace_middleware.rb`) moves the `/app_types/<x>` prefix
+  from `PATH_INFO` to `SCRIPT_NAME` and stores the reference in `env['restructure.app_type_ref']`.
+  `routes.rb` is unchanged, and Rails route helpers automatically generate namespaced URLs.
+- `AppTypeChange` resolves the app type for the request and sets `User#effective_app_type_id`, an in-memory
+  value. `User#app_type_id` and `User#app_type` return it when set, so existing code is unchanged.
+- The `users.app_type_id` column is only written by `User#persist_app_type!`, used by the explicit
+  `use_app_type` switch (for example the navbar selector). It is used as a hint for the default
+  namespace when a request arrives without one.
+- Background jobs and in-request writers (for example `User.use_batch_user`) set `effective_app_type_id`
+  rather than saving the column.
+
+## Request behavior
+
+| Request | Result |
+|---|---|
+| Namespaced, app type available | Handled in that app type |
+| Namespaced by id (HTML GET) | Redirected to the canonical name form |
+| Namespaced, app type invalid or unavailable | HTML: flash and redirect to `/`; JSON: `403` |
+| Unprefixed GET | Redirected to `/app_types/<stored or first available app>/<path>` |
+| Unprefixed POST/PUT/PATCH/DELETE or JSON | `400 app type namespace required` |
+| `use_app_type=` on a UI HTML request | Persisted, then redirected into the namespace (unless `no_redirect`) |
+| `use_app_type=` on an API (token) request | Ignored |
+
+Requests that are not app specific are not namespaced and are not enforced: `/admin*`, `/users*`
+(Devise), `/mfa*`, `/assets`, `/packs`, `/client_logs`, CSP violation reports, health endpoints,
+`/pages/version` and unprefixed template requests. See `AppTypeNamespaceMiddleware::UNSCOPED_ROUTE_PREFIXES`.
+A validated namespaced destination is preserved through sign-in and OTP.
+
+## Front end
+
+`_fpa_app_paths.js` provides `_fpa.app_path(path)`, `_fpa.app_relative_path(path)` and
+`_fpa.current_app_namespace()`. Use `_fpa.app_path` for any absolute app path built in JavaScript.
+Delegated click/mousedown/contextmenu handlers, render-time form normalisation and an AJAX prefilter
+cover content the code does not build (Handlebars templates, page layouts, report links). A Jasmine
+guard fails on new unprefixed literal app paths.
+
+## Reverse proxy (NGINX) example
+
+The namespace is visible in the original URL, so rules can differ per app type. A client certificate
+must be requested at the server level, then enforced per location:
+
+```nginx
+server {
+  ssl_verify_client optional;
+  ssl_client_certificate /etc/nginx/client-ca.pem;
+
+  location /app_types/study-info/ {
+    if ($ssl_client_verify != SUCCESS) { return 403; }
+    proxy_pass http://restructure;
+  }
+
+  location / {
+    proxy_pass http://restructure;
+  }
+}
+```
+
+Because the UI always uses the namespace for the effective app type, the location rules apply to
+the app actually in use. Use the app type name form, which is the canonical URL.
+
+## Emailed and generated links
+
+Links generated outside a request (for example filestore download notifications) use namespaced URLs,
+rather than `use_app_type`, so they do not change the user's saved app type.
