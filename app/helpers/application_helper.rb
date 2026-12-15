@@ -317,7 +317,8 @@ module ApplicationHelper
     # Admin report partials use this key with 48-hour browser caching, while Report is
     # deliberately absent from the shared item-update list; retain session rotation.
     current_sign_in_at = u.current_sign_in_at if u.is_a?(Admin)
-    "#{partial}-partial2-#{ver}-#{auth_type}-#{u&.id}-#{current_sign_in_at}-#{request.script_name}-" \
+    script_name = request&.script_name.to_s
+    "#{partial}-partial2-#{ver}-#{auth_type}-#{u&.id}-#{current_sign_in_at}-#{script_name}-" \
       "#{apptype}-#{@item_updates}-#{userrole}-#{uac}#{paired_user_key}"
   end
 
@@ -327,7 +328,7 @@ module ApplicationHelper
     # One instance per view context, so memoized signatures never outlive the request
     @master_templates_skeleton_signature ||= MasterTemplates::SkeletonSignature.new
     @master_templates_skeleton_signature.cache_key(user_or_admin:, paired_user: paired_user_for(user_or_admin),
-                                                   script_name: request.script_name)
+                                                   script_name: request&.script_name.to_s)
   end
 
   #

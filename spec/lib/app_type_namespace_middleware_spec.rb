@@ -23,6 +23,23 @@ RSpec.describe AppTypeNamespaceMiddleware do
     expect(response.last).to eq(['/masters/12'])
   end
 
+  it 'encodes app type names as path segments and decodes encoded namespace refs' do
+    expect(described_class.namespace_for('test esign')).to eq('/app_types/test%20esign')
+    expect(described_class.namespace_for('test+esign')).to eq('/app_types/test%2Besign')
+
+    env = Rack::MockRequest.env_for('/app_types/test%20esign/masters')
+    described_class.new(app).call(env)
+
+    expect(env['SCRIPT_NAME']).to eq('/app_types/test%20esign')
+    expect(env['restructure.app_type_ref']).to eq('test esign')
+
+    env = Rack::MockRequest.env_for('/app_types/test+esign/masters')
+    described_class.new(app).call(env)
+
+    expect(env['SCRIPT_NAME']).to eq('/app_types/test%2Besign')
+    expect(env['restructure.app_type_ref']).to eq('test+esign')
+  end
+
   it 'appends the namespace to an existing mount point' do
     env = Rack::MockRequest.env_for('/app_types/study-info/masters')
     env['SCRIPT_NAME'] = '/mounted'
@@ -37,7 +54,8 @@ RSpec.describe AppTypeNamespaceMiddleware do
     ['/app_types/study/admin/users', '/app_types/study/users/sign_in',
      '/app_types/study/mfa/step1.json', '/app_types/study/client_logs',
      '/app_types/study/csp-violation-report-endpoint', '/app_types/study/assets/application.js',
-     '/app_types/study/healthz', '/app_types/study/pages/version'].each do |path|
+     '/app_types/study/healthz', '/app_types/study/pages/version',
+     '/app_types/study/handlebars-test/gen-abc123/templates/x.js', '/app_types/study/sounds/session-warning-beep.wav'].each do |path|
       env = Rack::MockRequest.env_for(path)
 
       described_class.new(app).call(env)

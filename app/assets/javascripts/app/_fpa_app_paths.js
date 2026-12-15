@@ -16,8 +16,18 @@ var app_type_unscoped_prefixes = [
   '/favicon.ico',
   '/robots.txt',
   '/child_error_reporter',
+  '/favicon.png',
+  '/icon.png',
+  '/icon.svg',
+  '/sounds',
+  '/app_specific',
+  '/fonts',
+  '/images',
+  '/restructure-logo.svg',
   '/pages/version'
 ];
+// Generated handlebars-<env> template bundles are static files in public/
+var app_type_unscoped_pattern = /^\/handlebars-[^/]+(\/|$)/;
 
 _fpa.current_app_namespace = function () {
   var match = app_type_namespace_pattern.exec(window.location.pathname || '');
@@ -49,7 +59,7 @@ _fpa.app_path = function (path) {
       path_only.indexOf(prefix + '/') === 0 ||
       (prefix === '/pages/version' && path_only.indexOf(prefix + '.') === 0);
   });
-  if (is_unscoped || app_type_namespace_pattern.test(path_only)) return path;
+  if (is_unscoped || app_type_unscoped_pattern.test(path_only) || app_type_namespace_pattern.test(path_only)) return path;
 
   if (absolute_url) {
     absolute_url.pathname = current_namespace + absolute_url.pathname;

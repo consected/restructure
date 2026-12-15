@@ -504,8 +504,11 @@ describe 'dynamic model show_if with embedded_item', js: true, driver: $browser_
       login
     end
 
+    # The skeleton cache is keyed by the app type namespace the page is served under
     def skeleton_key
-      ApplicationController.new.helpers.master_templates_skeleton_cache_key(force_user_or_admin: @user)
+      MasterTemplates::SkeletonSignature.new.cache_key(
+        user_or_admin: @user, paired_user: @user, script_name: "/app_types/#{@user.app_type.name}"
+      )
     end
 
     def load_details_tab

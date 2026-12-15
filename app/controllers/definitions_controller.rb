@@ -4,6 +4,8 @@ class DefinitionsController < ApplicationController
   before_action :init_vars
   before_action :authenticate_user_or_admin!
 
+  include AppTypeChange
+
   Available = {
     'protocol_events' => :selector_collection,
     'protocols' => :selector_collection,

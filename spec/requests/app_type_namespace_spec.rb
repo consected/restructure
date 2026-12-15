@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# These request specs verify namespaced app selection, fail-closed routing, per-app
-# response caching, and the rule that only UI use_app_type switches persist a user choice.
+# These request specs verify namespaced app selection, navigation and controller context,
+# fail-closed routing, per-app response caching, and explicit UI app type persistence.
 require 'rails_helper'
 
-RSpec.describe 'app type namespace', type: :request do
+RSpec.describe 'app type namespace', type: :request, app_type_namespace: false do
   include ModelSupport
   include MasterSupport
 
@@ -31,25 +31,98 @@ RSpec.describe 'app type namespace', type: :request do
     @user_token = @user.authentication_token
   end
 
-  def namespace_path(app_type, path)
-    "/app_types/#{app_type.name}#{path}"
-  end
-
   def api_credentials
     { user_email: @user.email, user_token: @user_token }
+  end
+
+  def create_spaced_app_type
+    app_type = create_app_type(name: "test esign #{SecureRandom.hex(4)}", label: 'Spaced app')
+    enable_user_app_access(app_type, @user)
+    app_type
   end
 
   it 'isolates the effective app type across two namespaces in one user session' do
     sign_in @user
 
-    get namespace_path(@stored_app_type, '/masters/search')
+    get namespaced_path(@stored_app_type, '/masters/search')
     expect(response).to have_http_status(:ok)
     expect(controller.current_user.app_type_id).to eq(@stored_app_type.id)
 
-    get namespace_path(@other_app_type, '/masters/search')
+    get namespaced_path(@other_app_type, '/masters/search')
     expect(response).to have_http_status(:ok)
     expect(controller.current_user.app_type_id).to eq(@other_app_type.id)
-    expect(@user.reload.app_type_id).to eq(@stored_app_type.id)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@stored_app_type.id)
+  end
+
+  it 'gives the client the effective app type id rather than the stored column' do
+    sign_in @user
+
+    get namespaced_path(@other_app_type, '/masters/search')
+
+    expect(response.body).to include("\"app_type_id\":#{@other_app_type.id}")
+  end
+
+  it 'uses the namespaced app type when building navigation' do
+    sign_in @user
+    add_app_config(@stored_app_type, 'menu research label', 'Stored app navigation')
+    add_app_config(@other_app_type, 'menu research label', 'Namespaced app navigation')
+
+    get namespaced_path(@other_app_type, '/masters/search')
+
+    expect(response).to have_http_status(:ok)
+    nav_labels = controller.instance_variable_get(:@primary_navs).pluck(:label)
+    expect(nav_labels).to include('Namespaced app navigation')
+    expect(nav_labels).not_to include('Stored app navigation')
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@stored_app_type.id)
+  end
+
+  it 'uses the namespaced app type for the help index' do
+    sign_in @user
+
+    get namespaced_path(@other_app_type, '/help')
+
+    expect(response).to have_http_status(:found)
+    expect(URI.parse(response.location).path)
+      .to include("/help/app_reference/#{@other_app_type.name.id_underscore}/")
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@stored_app_type.id)
+  end
+
+  it 'uses the namespaced app type when filtering import models' do
+    sign_in @user
+    [@stored_app_type, @other_app_type].each do |app_type|
+      Admin::UserAccessControl.create!(
+        user: @user, app_type:, resource_type: :general, resource_name: 'import_csv',
+        access: :read, current_admin: @admin
+      )
+    end
+    expect(Imports::Import).to receive(:accepts_models)
+      .with(instance_of(User)).and_wrap_original do |original, user|
+        expect(user.app_type_id).to eq(@other_app_type.id)
+        original.call(user)
+      end
+
+    get namespaced_path(@other_app_type, '/imports/imports')
+
+    expect(response).to have_http_status(:ok)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@stored_app_type.id)
+  end
+
+  it 'rejects an unavailable app type on the help endpoint' do
+    sign_in @user
+
+    get namespaced_path(@unavailable_app_type, '/help')
+
+    expect(response).to redirect_to('/')
+    expect(flash[:warning]).to eq('This app is not available')
+  end
+
+  it 'rejects an unavailable app type on the imports endpoint' do
+    sign_in @user
+
+    get namespaced_path(@unavailable_app_type, '/imports/imports')
+
+    expect(response).to redirect_to('/')
+    expect(flash[:warning]).to eq('This app is not available')
   end
 
   it 'redirects an unprefixed HTML GET to the stored app namespace' do
@@ -58,11 +131,45 @@ RSpec.describe 'app type namespace', type: :request do
     get '/masters/search'
 
     expect(response).to have_http_status(:found)
-    expect(response).to redirect_to(namespace_path(@stored_app_type, '/masters/search'))
+    expect(response).to redirect_to(namespaced_path(@stored_app_type, '/masters/search'))
+  end
+
+  it 'redirects and serves spaced app type names using an encoded namespace segment' do
+    app_type = create_spaced_app_type
+    @user.persist_app_type!(app_type.id)
+    sign_in @user
+
+    get '/masters/search', params: { nav_q_id: @master.id }
+
+    expect(response).to have_http_status(:found)
+    expect(URI.parse(response.location).path).to eq(namespaced_path(app_type, '/masters/search'))
+    expect(response.location).not_to include(' ')
+    expect(URI.parse(response.location).query).to include("nav_q_id=#{@master.id}")
+
+    get URI.parse(response.location).request_uri
+
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(app_type.id)
+  end
+
+  it 'canonicalizes numeric namespaces for spaced app types without redirect loops' do
+    app_type = create_spaced_app_type
+    sign_in @user
+
+    get "/app_types/#{app_type.id}/masters/search"
+
+    expect(response).to have_http_status(:found)
+    expect(URI.parse(response.location).path).to eq(namespaced_path(app_type, '/masters/search'))
+    expect(response.location).not_to include(' ')
+
+    get URI.parse(response.location).request_uri
+
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(app_type.id)
   end
 
   it 'returns to a namespaced destination after user sign-in' do
-    destination = namespace_path(@stored_app_type, '/masters/search')
+    destination = namespaced_path(@stored_app_type, '/masters/search')
     get destination
 
     expect(response).to redirect_to('/users/sign_in')
@@ -76,7 +183,7 @@ RSpec.describe 'app type namespace', type: :request do
   end
 
   it 'stores a namespaced PagesController destination before its direct sign-in redirect' do
-    destination = namespace_path(@stored_app_type, '/pages/home')
+    destination = namespaced_path(@stored_app_type, '/pages/home')
 
     get destination
 
@@ -115,17 +222,17 @@ RSpec.describe 'app type namespace', type: :request do
 
     expect(response).to have_http_status(:found)
     expect(URI.parse(response.location).path)
-      .to eq(namespace_path(@stored_app_type, "/masters/#{@master.id}/player_contacts.json"))
+      .to eq(namespaced_path(@stored_app_type, "/masters/#{@master.id}/player_contacts.json"))
   end
 
   it 'uses the URL namespace for token-authenticated API requests' do
-    get namespace_path(@other_app_type, "/masters/#{@master.id}/player_contacts.json"), params: api_credentials
+    get namespaced_path(@other_app_type, "/masters/#{@master.id}/player_contacts.json"), params: api_credentials
 
     expect(response).to have_http_status(:ok)
   end
 
   it 'ignores use_app_type on API requests and does not persist it' do
-    get namespace_path(@stored_app_type, "/masters/#{@master.id}/player_contacts.json"),
+    get namespaced_path(@stored_app_type, "/masters/#{@master.id}/player_contacts.json"),
         params: api_credentials.merge(use_app_type: @other_app_type.id)
 
     expect(response).to have_http_status(:ok)
@@ -133,7 +240,7 @@ RSpec.describe 'app type namespace', type: :request do
   end
 
   it 'rejects an unavailable namespaced app type with 403 for JSON requests' do
-    get namespace_path(@unavailable_app_type, '/masters.json'), params: api_credentials
+    get namespaced_path(@unavailable_app_type, '/masters.json'), params: api_credentials
 
     expect(response).to have_http_status(:forbidden)
   end
@@ -141,7 +248,7 @@ RSpec.describe 'app type namespace', type: :request do
   it 'redirects an unavailable namespaced app type to the unprefixed home for HTML' do
     sign_in @user
 
-    get namespace_path(@unavailable_app_type, '/masters/search')
+    get namespaced_path(@unavailable_app_type, '/masters/search')
 
     expect(response).to redirect_to('/')
     expect(flash[:warning]).to eq('This app is not available')
@@ -162,17 +269,17 @@ RSpec.describe 'app type namespace', type: :request do
 
     get "/app_types/#{@stored_app_type.id}/masters/search"
 
-    expect(response).to redirect_to(namespace_path(@stored_app_type, '/masters/search'))
+    expect(response).to redirect_to(namespaced_path(@stored_app_type, '/masters/search'))
   end
 
   it 'keeps the master index ETag distinct between app namespaces' do
     path = "/masters/#{@master.id}/player_contacts.json"
-    get namespace_path(@stored_app_type, path),
+    get namespaced_path(@stored_app_type, path),
         params: api_credentials.merge(cache_result: true)
     expect(response).to have_http_status(:ok)
     first_etag = response.headers['ETag']
 
-    get namespace_path(@other_app_type, path),
+    get namespaced_path(@other_app_type, path),
         params: api_credentials.merge(cache_result: true)
 
     expect(response).to have_http_status(:ok)
@@ -182,11 +289,23 @@ RSpec.describe 'app type namespace', type: :request do
   it 'persists and redirects only for an explicit UI app type switch' do
     sign_in @user
 
-    get namespace_path(@stored_app_type, '/masters/search'),
+    get namespaced_path(@stored_app_type, '/masters/search'),
         params: { use_app_type: @other_app_type.name }
 
-    expect(response).to redirect_to(namespace_path(@other_app_type, '/masters/search'))
+    expect(response).to redirect_to(namespaced_path(@other_app_type, '/masters/search'))
     expect(@user.reload.app_type_id).to eq(@other_app_type.id)
+  end
+
+  it 'does not redirect when no_redirect selects an already-active spaced app namespace' do
+    app_type = create_spaced_app_type
+    sign_in @user
+
+    get namespaced_path(app_type, '/masters/search'),
+        params: { use_app_type: app_type.name, no_redirect: true }
+
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(app_type.id)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(app_type.id)
   end
 
   it 'allows unprefixed shared template requests without namespace enforcement' do
@@ -200,7 +319,7 @@ RSpec.describe 'app type namespace', type: :request do
   it 'uses the namespace for app-specific template requests' do
     sign_in @user
 
-    get namespace_path(@other_app_type, "/pages/#{@master.id}/template")
+    get namespaced_path(@other_app_type, "/pages/#{@master.id}/template")
 
     expect(response).to have_http_status(:ok)
     expect(controller.current_user.app_type_id).to eq(@other_app_type.id)

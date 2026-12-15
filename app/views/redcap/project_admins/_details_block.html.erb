@@ -18,7 +18,9 @@
               redcap_project_admins_path(
                 filter: {id: object_instance.id},
                 perform_action: 'edit',
-                script_name: "/app_types/#{ref_data_app_type&.name || Settings::FilestoreAdminAppType}"
+                script_name: AppTypeNamespaceMiddleware.namespace_for(
+                  ref_data_app_type&.name || Settings::FilestoreAdminAppType
+                )
               ) %> 
     to review and update Redcap information</h4>
 <% end%>

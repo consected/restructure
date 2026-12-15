@@ -8,7 +8,10 @@ module AppTypeChange
   extend ActiveSupport::Concern
 
   included do
+    # Navigation reads app-type config and permissions, so build it after resolving the namespace.
+    skip_before_action :setup_navs
     before_action :setup_current_app_type
+    before_action :setup_navs
   end
 
   protected
@@ -42,9 +45,12 @@ module AppTypeChange
 
   # Session, CSP, template, assets, administration, authentication, MFA and health
   # requests are deliberately unscoped; they do not represent an app-type page.
-  # Most are outside AppTypeChange entirely. These checks cover the shared Pages
-  # endpoints and admin landing page that also include this concern.
+  # Most are outside AppTypeChange entirely. Shared admin help links and the Pages endpoints
+  # and admin landing page also need to remain outside app type enforcement.
   def namespace_exempt_request?
+    return true if controller_name == 'help' && current_admin &&
+                   (params[:library].blank? || params[:library] == 'admin_reference')
+
     if controller_name == 'pages' && action_name == 'template'
       return true if request.env['restructure.app_type_ref'].blank?
 
@@ -81,7 +87,9 @@ module AppTypeChange
 
     target_namespace = namespace_path_for(app_type, request_path_without_switch_params)
     current_namespace = request.script_name.to_s
-    return if no_redirect_after_change? && current_namespace == "/app_types/#{app_type.name}"
+    base_script_name = request.env['restructure.app_type_base_script_name'].to_s
+    expected_namespace = "#{base_script_name}#{AppTypeNamespaceMiddleware.namespace_for(app_type)}"
+    return if no_redirect_after_change? && current_namespace == expected_namespace
 
     redirect_to target_namespace
     true
@@ -168,7 +176,7 @@ module AppTypeChange
 
   def namespace_path_for(app_type, path)
     path = "/#{path}" unless path.start_with?('/')
-    "/app_types/#{app_type.name}#{path}"
+    "#{AppTypeNamespaceMiddleware.namespace_for(app_type)}#{path}"
   end
 
   def handled_user_has_no_app_types

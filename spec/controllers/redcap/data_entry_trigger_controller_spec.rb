@@ -151,7 +151,9 @@ RSpec.describe Redcap::ProjectUserRequestsController, type: :controller do
     it 'contains only user_email, user_token and internal_project_token params' do
       uri = URI.parse(@project_admin.data_entry_trigger_url)
 
-      expect(uri.path).to eq '/redcap/project_user_requests/data_entry_trigger.json'
+      expect(uri.path).to eq(
+        "/app_types/#{Settings::FilestoreAdminAppType}/redcap/project_user_requests/data_entry_trigger.json"
+      )
       query_keys = Rack::Utils.parse_nested_query(uri.query).keys
       expect(query_keys).to match_array(%w[user_email user_token internal_project_token])
     end

@@ -1737,9 +1737,6 @@ _fpa = {
     var current_user = _fpa.state.current_user, current_admin = _fpa.state.current_admin,
       controller_name = _fpa.state.controller_name, action_name = _fpa.state.action_name;
 
-    if (_fpa.state.current_user) {
-      window.localStorage.setItem('session_app_type_id', _fpa.state.current_user.app_type_id);
-    }
     _fpa.setup_ajax_state_updates();
     _fpa.loaded.preload();
     _fpa.handle_remotes();

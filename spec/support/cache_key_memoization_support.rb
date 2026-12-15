@@ -3,8 +3,9 @@
 module CacheKeyMemoizationSupport
   # A fresh view context holds a new skeleton signature instance, unlike the process-wide
   # ApplicationController.helpers proxy.
-  def fresh_master_skeleton_cache_key(user)
-    ApplicationController.new.helpers.master_templates_skeleton_cache_key(force_user_or_admin: user)
+  def fresh_master_skeleton_cache_key(user, script_name: nil)
+    script_name ||= Prewarm::MasterTemplates.script_name_for(user.app_type)
+    ::MasterTemplates::SkeletonSignature.new.cache_key(user_or_admin: user, paired_user: user, script_name:)
   end
 
   def reset_shared_helper_cache_key_memoization
