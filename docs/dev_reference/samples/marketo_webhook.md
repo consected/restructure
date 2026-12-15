@@ -10,7 +10,7 @@ This is adaptable for other third-party systems that support webhooks, such as R
 
 Within Marketo, go to Admin | Webhooks. Add a webhook with the following details
 
-URL: `https://<your ReStructure domain>/dynamic_model/marketo_triggers.json?use_app_type=<RefDataAppType>&user_email=<UserEmail>&user_token=<UserToken>`
+URL: `https://<your ReStructure domain>/app_types/<RefDataAppType>/dynamic_model/marketo_triggers.json?user_email=<UserEmail>&user_token=<UserToken>`
 Payload Template:`{"email":{{lead.Email Address}},"event_type":{{lead.ReStructure Status}},"received_data":{"email_invalid":{{lead.Email Invalid}}, "email_invalid_cause":{{lead.Email Invalid Cause}},"trigger_details":{{lead.ReStructure Status Details}} } }`
 Request Token Encoding: `JSON`
 Request Type: `POST`
@@ -91,7 +91,7 @@ def lambda_handler(event, context):
         received_data = record.get('received_data', '')
 
 
-        url = f'{HostUrl}/dynamic_model/marketo_triggers.json?use_app_type={RefDataAppType}&user_email={UserEmail}&user_token={UserToken}'
+        url = f'{HostUrl}/app_types/{RefDataAppType}/dynamic_model/marketo_triggers.json?user_email={UserEmail}&user_token={UserToken}'
         form_data = {
             "dynamic_model_marketo_trigger[email]": email,
             "dynamic_model_marketo_trigger[event_type]": event_type,

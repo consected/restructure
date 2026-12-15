@@ -12,11 +12,11 @@ no master record or associated records are persisted.
 ## Authentication
 
 All API requests require token authentication via HTTP headers. The app type is
-passed as a query parameter:
+selected by the URL namespace `/app_types/<app type name or id>/`:
 
-| Parameter    | Description                        |
-|--------------|------------------------------------|
-| `use_app_type` | App type ID for the user context |
+| URL prefix                  | Description                          |
+|-----------------------------|--------------------------------------|
+| `/app_types/<name or id>/`  | App type for the user context        |
 
 | Header | Description |
 |--------|-------------|
@@ -89,8 +89,7 @@ curl -XPOST -s \
   -H "Content-Type: application/json" \
   -H "X-User-Email: api-user@example.com" \
   -H "X-User-Token: SECRET_TOKEN" \
-  "https://server.example.com/masters/create.json?\
-use_app_type=1" \
+  "https://server.example.com/app_types/my-app/masters/create.json" \
   -d '{
     "master": {
       "embedded_item": {
