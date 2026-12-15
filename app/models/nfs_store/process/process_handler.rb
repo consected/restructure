@@ -275,7 +275,7 @@ module NfsStore
           # be invisible if we checked before normalizing.
           if user.app_type_id != default_app_type_id
             Rails.logger.warn "ProcessHandler - temporarily switching user #{user.id} app_type_id from #{user.app_type_id} to #{default_app_type_id}"
-            user.app_type_id = default_app_type_id
+            user.effective_app_type_id = default_app_type_id
           end
 
           unless user_has_nfs_group_role?(user)

@@ -352,8 +352,7 @@ module Dynamic
         if user
           user = User.find_active_by_email_or_id(user)
           if app_type && user.app_type != app_type
-            user.app_type = app_type
-            user.save
+            user.effective_app_type_id = app_type.id
           end
         elsif app_type
           user = User.use_batch_user(app_type)

@@ -18,7 +18,7 @@ RSpec.describe 'batch trigger sync to remote API - issue #996', type: :model do
   include ModelSupport
   include PlayerContactSupport
 
-  RemoteApiUrl = 'https://remote-restructure.example.com/masters/create.json'
+  RemoteApiUrl = 'https://remote-restructure.example.com/app_types/16/masters/create.json'
 
   # Helper to configure the activity log definition with the given YAML
   def setup_al_with_config(config_yaml)
@@ -84,7 +84,7 @@ RSpec.describe 'batch trigger sync to remote API - issue #996', type: :model do
                   method: post
                   local_data: remote_response
                   to:
-                    url: 'https://remote-restructure.example.com/masters/create.json'
+                    url: 'https://remote-restructure.example.com/app_types/16/masters/create.json'
                     format: json
                     allow_response_codes:
                       - 400
@@ -160,7 +160,7 @@ RSpec.describe 'batch trigger sync to remote API - issue #996', type: :model do
                   method: post
                   local_data: remote_response
                   to:
-                    url: 'https://remote-restructure.example.com/masters/create.json'
+                    url: 'https://remote-restructure.example.com/app_types/16/masters/create.json'
                     format: json
                     allow_response_codes:
                       - 400
@@ -242,7 +242,7 @@ RSpec.describe 'batch trigger sync to remote API - issue #996', type: :model do
                   method: post
                   local_data: remote_response
                   to:
-                    url: 'https://remote-restructure.example.com/masters/create.json'
+                    url: 'https://remote-restructure.example.com/app_types/16/masters/create.json'
                     format: json
                     allow_response_codes:
                       - 400
@@ -718,9 +718,8 @@ RSpec.describe 'batch trigger sync to remote API - issue #996', type: :model do
 
     # YAML config targeting the real remote server instead of a WebMock stub
     def remote_sync_config
-      remote_url = "http://localhost:#{remote_server_port}/masters/create.json" \
-                   "?use_app_type=#{@remote_app_type_id}" \
-                   "&user_email=#{@remote_user_email}" \
+      remote_url = "http://localhost:#{remote_server_port}/app_types/#{@remote_app_type_id}/masters/create.json" \
+                   "?user_email=#{@remote_user_email}" \
                    "&user_token=#{@remote_user_token}"
 
       <<~YAML

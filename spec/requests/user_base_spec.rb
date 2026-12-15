@@ -18,12 +18,12 @@ describe 'csrf protection' do
     get '/users/sign_in'
     expect(response.status).to eq 200
     sign_in user
-    get '/masters/search'
+    get "/app_types/#{user.app_type.name}/masters/search"
     expect(response.status).to eq 200
 
     expect(controller.current_user).to eq user
     let_user_create_master user
-    get '/masters/new'
+    get "/app_types/#{user.app_type.name}/masters/new"
     expect(response.status).to eq 200
 
     @token = retrieve_authenticity_token
@@ -73,21 +73,23 @@ describe 'csrf protection' do
       expect(@token).not_to be_nil
       expect(@token).to eq retrieve_authenticity_token
 
-      expect(post_with_token('/masters/create', {}, @token)).to be_in [200, 302]
+      expect(post_with_token("/app_types/#{@user.app_type.name}/masters/create", {}, @token)).to be_in [200, 302]
       expect(Master.reorder('').last.id).to be > last_master
     end
 
     it 'logs in, but fails to add a master record due to missing CSRF token' do
-      expect(post_with_token('/masters/create', {}, '')).to eq(403)
+      expect(post_with_token("/app_types/#{@user.app_type.name}/masters/create", {}, '')).to eq(403)
       expect(response.headers['X-ReStructure-Error']).to eq('invalid-authenticity-token')
     end
 
     it 'logs in, but fails to add a master record due to bad CSRF token' do
-      expect(post_with_token('/masters/create', {}, "#{retrieve_authenticity_token}1")).to eq(403)
+      expect(post_with_token("/app_types/#{@user.app_type.name}/masters/create", {}, "#{retrieve_authenticity_token}1"))
+        .to eq(403)
     end
 
     it 'logs in, and successfully creates a master record' do
-      expect(post_with_token('/masters/create', {}, retrieve_authenticity_token)).to eq(302)
+      expect(post_with_token("/app_types/#{@user.app_type.name}/masters/create", {}, retrieve_authenticity_token))
+        .to eq(302)
     end
   end
 
@@ -129,8 +131,8 @@ describe 'csrf protection' do
 
     it 'bypasses CSRF when user_token is supplied as a query/body param' do
       last_master_id = Master.reorder('').last.id
-      post '/masters/create.json',
-           params: { master: {}, use_app_type: @user.app_type_id, user_email: @user.email,
+      post "/app_types/#{@user.app_type.name}/masters/create.json",
+           params: { master: {}, user_email: @user.email,
                      user_token: @user.authentication_token }
       expect(response).to have_http_status(:ok)
       expect(JSON.parse(response.body)['master']['id']).to be > last_master_id
@@ -138,8 +140,8 @@ describe 'csrf protection' do
 
     it 'bypasses CSRF when user_token is supplied via the X-User-Token header' do
       last_master_id = Master.reorder('').last.id
-      post '/masters/create.json',
-           params: { master: {}, use_app_type: @user.app_type_id },
+      post "/app_types/#{@user.app_type.name}/masters/create.json",
+           params: { master: {} },
            headers: { 'X-User-Email' => @user.email, 'X-User-Token' => @user.authentication_token }
       expect(response).to have_http_status(:ok)
       expect(JSON.parse(response.body)['master']['id']).to be > last_master_id
@@ -148,8 +150,8 @@ describe 'csrf protection' do
     it 'prefers an explicit query param token over a header token when both are supplied' do
       # A bad param token must still fail authentication, even with a good header token present,
       # since explicit URL/body params always take precedence over headers.
-      post '/masters/create.json',
-           params: { master: {}, use_app_type: @user.app_type_id, user_email: @user.email,
+      post "/app_types/#{@user.app_type.name}/masters/create.json",
+           params: { master: {}, user_email: @user.email,
                      user_token: 'badtoken' },
            headers: { 'X-User-Email' => @user.email, 'X-User-Token' => @user.authentication_token }
       expect(response).to have_http_status(:unauthorized)
@@ -167,21 +169,21 @@ describe 'csrf protection' do
     end
 
     it 'adds X-ReStructure-Error when a bad user_token param was supplied' do
-      get '/masters.json', params: { use_app_type: @user.app_type_id, user_email: @user.email, user_token: 'badtoken' }
+      get "/app_types/#{@user.app_type.name}/masters.json",
+          params: { user_email: @user.email, user_token: 'badtoken' }
       expect(response).to have_http_status(:unauthorized)
       expect(response.headers['X-ReStructure-Error']).to eq('api-token-authentication-failed')
     end
 
     it 'adds X-ReStructure-Error when a bad user_token header was supplied' do
-      get '/masters.json',
-          params: { use_app_type: @user.app_type_id },
+      get "/app_types/#{@user.app_type.name}/masters.json",
           headers: { 'X-User-Email' => @user.email, 'X-User-Token' => 'badtoken' }
       expect(response).to have_http_status(:unauthorized)
       expect(response.headers['X-ReStructure-Error']).to eq('api-token-authentication-failed')
     end
 
     it 'does not add X-ReStructure-Error for an ordinary unauthenticated browser request' do
-      get '/masters.json', params: { use_app_type: @user.app_type_id }
+      get "/app_types/#{@user.app_type.name}/masters.json"
       expect(response).to have_http_status(:unauthorized)
       expect(response.headers['X-ReStructure-Error']).to be_nil
     end

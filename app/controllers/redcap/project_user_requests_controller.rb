@@ -75,7 +75,7 @@ class Redcap::ProjectUserRequestsController < UserBaseController
     if sf
       url = "/nfs_store/downloads/#{container.id}?activity_log_id=#{container.parent_item&.id}&" \
             "activity_log_type=redcap__project_admin&download_id=#{sf.id}&retrieval_type=stored_file&#{svp.to_query}"
-      redirect_to url
+      redirect_to namespaced_app_path(url)
     else
       Rails.logger.warn "Download field file failed for record_id: #{record_id}, field_name: #{field_name}, " \
                         "project_admin: #{project_admin&.id}, container: #{container&.id}, path: #{path}, tns: #{tns.inspect}"
@@ -104,7 +104,7 @@ class Redcap::ProjectUserRequestsController < UserBaseController
     ref_data_app_type = Admin::AppType.active.find_by(name: Settings::FilestoreAdminAppType)
     return render_data_entry_trigger_result(404, 'Not found') unless ref_data_app_type&.active_on_server?
 
-    current_user.app_type_id = ref_data_app_type.id
+    current_user.effective_app_type_id = ref_data_app_type.id
 
     unless current_user.can?(:app_type) && current_user.can?(:redcap_pull_request)
       return render_data_entry_trigger_result(403, 'Not authorized')

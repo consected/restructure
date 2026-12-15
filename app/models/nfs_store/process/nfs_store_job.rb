@@ -85,7 +85,7 @@ module NfsStore
         return unless orig_cf_user == cf_user
         return if orig_cf_user_app_type_id == cf_user.app_type_id
 
-        cf_user.app_type_id = orig_cf_user_app_type_id
+        cf_user.effective_app_type_id = orig_cf_user_app_type_id
       end
 
       #

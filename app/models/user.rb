@@ -31,6 +31,7 @@ class User < ActiveRecord::Base
   belongs_to :app_type, class_name: 'Admin::AppType', optional: true
 
   attr_accessor :terms_of_use, :client_localized
+  attr_reader :effective_app_type_id
 
   default_scope -> { order email: :asc }
   scope :not_template, -> { where('email NOT LIKE ?', Settings::TemplateUserEmailPatternForSQL) }
@@ -38,6 +39,38 @@ class User < ActiveRecord::Base
   before_validation :set_current_user_on_user_preferences
   before_create :build_user_preference_on_create
   before_save :set_app_type
+
+  # App type used by the current request or a temporary in-process operation. It is
+  # deliberately separate from the persisted users.app_type_id column.
+  def effective_app_type_id=(id)
+    @effective_app_type_id_set = true
+    @effective_app_type_id = id
+    @effective_app_type = nil
+  end
+
+  def app_type_id
+    return effective_app_type_id if @effective_app_type_id_set
+
+    super
+  end
+
+  def app_type
+    return super unless @effective_app_type_id_set
+    return if effective_app_type_id.nil?
+    return @effective_app_type if @effective_app_type&.id == effective_app_type_id
+
+    @effective_app_type = Admin::AppType.find_by(id: effective_app_type_id)
+  end
+
+  # Explicitly persist a user-selected app type. Request and background-job context
+  # must use #effective_app_type_id= instead, so ordinary Devise and tracking saves
+  # cannot change the profile's default application.
+  def persist_app_type!(id)
+    clear_effective_app_type
+    self.app_type_id = id.is_a?(Admin::AppType) ? id.id : id
+    association(:app_type).reset
+    save!
+  end
 
   validates :first_name,
             presence: {
@@ -120,7 +153,7 @@ class User < ActiveRecord::Base
     raise FphsException, 'use_batch_user must specify an app' unless with_app
 
     with_app = with_app.id if with_app.is_a? Admin::AppType
-    bu.update(app_type_id: with_app)
+    bu.effective_app_type_id = with_app
     bu
   end
 
@@ -307,7 +340,13 @@ class User < ActiveRecord::Base
 
   # Ensure that the app type being set for the user is valid and accessible to him
   def set_app_type
-    self.app_type_id = nil if app_type_id && !app_type_valid?
+    # Only validate an actual persisted-column change. Devise and other incidental saves
+    # must not rewrite this profile hint based on a request's effective app type.
+    return unless will_save_change_to_app_type_id?
+
+    stored_app_type_id = self[:app_type_id]
+    self[:app_type_id] = nil if stored_app_type_id &&
+                                !stored_app_type_id.in?(Admin::AppType.all_ids_available_to(self))
   end
 
   # Devise trackable/lockable saves the user record on every sign-in and failed
@@ -325,6 +364,12 @@ class User < ActiveRecord::Base
   end
 
   private
+
+  def clear_effective_app_type
+    @effective_app_type_id_set = false
+    @effective_app_type_id = nil
+    @effective_app_type = nil
+  end
 
   def set_current_user_on_user_preferences
     user_preference&.current_user = self

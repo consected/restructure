@@ -27,12 +27,12 @@
   <label>endpoints</label>
   
   <div class="api-panel__endpoint">
-    <p><strong>GET /masters/{id}.json</strong></p>
+    <p><strong>GET /app_types/{app_type_id}/masters/{id}.json</strong></p>
     <p class="help-block">Read a master record by ID</p>
   </div>
 
   <div class="api-panel__endpoint">
-    <p><strong>POST /masters/create.json</strong></p>
+    <p><strong>POST /app_types/{app_type_id}/masters/create.json</strong></p>
     <p class="help-block">Create a master record (with optional associations)</p>
   </div>
 
@@ -57,8 +57,7 @@ X-User-Token: {{user_token}}</pre>
       curl -XPOST -H "Content-Type: application/json" \\
         -H "X-User-Email: {{user_email}}" \\
         -H "X-User-Token: {{user_token}}" \\
-        "https://server.example.com/masters/create.json?\\
-      use_app_type={{app_type_id}}" \\
+        "https://server.example.com/app_types/{{app_type_id}}/masters/create.json" \\
         -d '{
         "master": {
           "embedded_item": {
@@ -91,8 +90,7 @@ X-User-Token: {{user_token}}</pre>
       curl -XPOST -H "Content-Type: application/json" \\
         -H "X-User-Email: {{user_email}}" \\
         -H "X-User-Token: {{user_token}}" \\
-        "https://server.example.com/masters/create.json?\\
-      use_app_type={{app_type_id}}" \\
+        "https://server.example.com/app_types/{{app_type_id}}/masters/create.json" \\
         -d '{
         "master": {
           "embedded_item": {
@@ -132,8 +130,7 @@ X-User-Token: {{user_token}}</pre>
       curl -XGET \\
         -H "X-User-Email: {{user_email}}" \\
         -H "X-User-Token: {{user_token}}" \\
-        "https://server.example.com/masters/{{master_id}}.json?\\
-      use_app_type={{app_type_id}}"
+        "https://server.example.com/app_types/{{app_type_id}}/masters/{{master_id}}.json"
     CURL
     %>
     <pre class="api-panel__curl-block"><%= curl_read %></pre>

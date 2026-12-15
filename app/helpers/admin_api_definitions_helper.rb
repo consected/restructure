@@ -9,15 +9,17 @@ module AdminApiDefinitionsHelper
   STANDARD_FIELDS = %w[id created_at updated_at contactid user_id master_id].freeze
 
   #
-  # Generate the base API path for a definition instance.
+  # Generate the namespaced API path for a definition instance.
   # @param object_instance [DynamicModel, ActivityLog, ExternalIdentifier] the definition
-  # @return [String] the base path (e.g., "/masters/{{master_id}}/dynamic_model/contact_infos")
+  # @return [String] a path such as:
+  #   /app_types/{{app_type_id}}/masters/{{master_id}}/dynamic_model/contact_infos
   def api_base_path(object_instance)
     segments = object_instance.base_route_segments
+    app_type_path = '/app_types/{{app_type_id}}'
     if api_master_nested?(object_instance)
-      "/masters/{{master_id}}/#{segments}"
+      "#{app_type_path}/masters/{{master_id}}/#{segments}"
     else
-      "/#{segments}"
+      "#{app_type_path}/#{segments}"
     end
   end
 
@@ -155,13 +157,13 @@ module AdminApiDefinitionsHelper
   # @param body [String, nil] optional JSON body
   # @return [String] the curl command
   def api_curl_example(method:, path:, body: nil)
+    path = "/app_types/{{app_type_id}}#{path}" unless path.start_with?('/app_types/')
     curl = <<~CURL.chomp
       curl -X#{method} -H "Content-Type: application/json" \
       -H "X-User-Email: {{user_email}}" \\
       -H "X-User-Token: {{api_token}}" \\
       "{{base_url}}"\\
-      "#{path}"\\
-      "?use_app_type={{app_type_id}}"
+      "#{path}"
     CURL
     curl += " \\\n  -d '\n#{body}\n'" if body.present?
     curl
@@ -175,13 +177,10 @@ module AdminApiDefinitionsHelper
   # @return [String] the curl command
   def api_report_curl_example(report, format:, sa:)
     <<~CURL.chomp
-      curl -XGET -H "Content-Type: application/json" \
+      curl -XGET -H "Content-Type: application/json" \\
       -H "X-User-Email: {{user_email}}" \\
       -H "X-User-Token: {{api_token}}" \\
-      "{{base_url}}"\\\
-      "/reports/#{report.alt_resource_name}.#{format}"\\\
-      "?#{sa}"\\\
-      "&use_app_type={{app_type_id}}"
+      "{{base_url}}/app_types/{{app_type_id}}/reports/#{report.alt_resource_name}.#{format}?#{sa}"
     CURL
   end
 
@@ -205,7 +204,7 @@ module AdminApiDefinitionsHelper
               - get_report:
                   local_data: get_result
                   from:
-                    url: "{{base_url}}/reports/#{report.alt_resource_name}.json?#{sa}&use_app_type={{constants.api_app_type}}"
+                    url: "{{base_url}}/app_types/{{constants.api_app_type}}/reports/#{report.alt_resource_name}.json?#{sa}"
                     headers:
                       'X-User-Email': '{{constants.api_user_email}}'
                       'X-User-Token': '{{constants.api_shared_secret}}'
@@ -222,7 +221,7 @@ module AdminApiDefinitionsHelper
   # @param object_instance [DynamicModel, ActivityLog, ExternalIdentifier] the definition
   # @return [String] YAML-formatted save trigger example
   def api_save_trigger_example(object_instance)
-    base = api_base_path(object_instance)
+    base = api_base_path(object_instance).gsub('{{app_type_id}}', '{{constants.api_app_type}}')
     key = api_params_key(object_instance)
     fields = api_fields(object_instance)
     # Indentation note: after <<~YAML dedent strips 6 leading spaces from each
@@ -261,7 +260,7 @@ module AdminApiDefinitionsHelper
               - get_record:
                   local_data: get_result
                   from:
-                    url: "{{base_url}}#{base}/{{constants.item_id}}.json?use_app_type={{constants.api_app_type}}"
+                    url: "{{base_url}}#{base}/{{constants.item_id}}.json"
                     headers:
                       'X-User-Email': '{{constants.api_user_email}}'
                       'X-User-Token': '{{constants.api_shared_secret}}'
@@ -274,7 +273,7 @@ module AdminApiDefinitionsHelper
                   local_data: create_result
                   method: post
                   to:
-                    url: "{{base_url}}#{base}.json?use_app_type={{constants.api_app_type}}"
+                    url: "{{base_url}}#{base}.json"
                     format: json
                     allow_empty_result: false
                     headers:

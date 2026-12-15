@@ -108,8 +108,7 @@ describe 'API access only user - Issue #1025', js: true, driver: $browser_driver
 
     curl = <<~END_STR
       curl -XGET -s -w '\\n%{http_code}' \
-      "#{options[:server]}/masters/#{options[:master_id]}.json?"\
-      "use_app_type=#{options[:app_type]}&"\
+      "#{options[:server]}/app_types/#{options[:app_type]}/masters/#{options[:master_id]}.json?"\
       "user_email=#{options[:user_email]}&"\
       "user_token=#{options[:user_token]}"
     END_STR
@@ -133,8 +132,7 @@ describe 'API access only user - Issue #1025', js: true, driver: $browser_driver
 
     curl = <<~END_STR
       curl -XPOST -s -w '\\n%{http_code}' \
-      "#{options[:server]}/masters/create.json?"\
-      "use_app_type=#{options[:app_type]}&"\
+      "#{options[:server]}/app_types/#{options[:app_type]}/masters/create.json?"\
       "user_email=#{options[:user_email]}&"\
       "user_token=#{options[:user_token]}" \
       -d ''

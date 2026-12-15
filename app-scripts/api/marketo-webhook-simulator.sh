@@ -23,7 +23,7 @@ if [ "$DEBUG" ]; then
 fi
 
 curl -XPOST \
-  "${upload_server}/dynamic_model/marketo_triggers.json?use_app_type=${upload_app_type}&user_email=${upload_user_email}&user_token=${upload_user_token}" \
+  "${upload_server}/app_types/${upload_app_type}/dynamic_model/marketo_triggers.json?user_email=${upload_user_email}&user_token=${upload_user_token}" \
   -F "dynamic_model_marketo_trigger[email]=${post_email}" \
   -F "dynamic_model_marketo_trigger[event_type]=${post_event_type}" \
   -F "dynamic_model_marketo_trigger[received_data]=${post_received_data}"

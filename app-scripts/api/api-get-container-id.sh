@@ -20,7 +20,7 @@ if [ "$DEBUG" ]; then
   echo "Getting activities for master #{master_id}"
 fi
 
-activities="$(curl -s "${upload_server}/masters/${master_id}/activity_log/${al_type}.json?use_app_type=${upload_app_type}&user_email=${upload_user_email}&user_token=${upload_user_token}")"
+activities="$(curl -s "${upload_server}/app_types/${upload_app_type}/masters/${master_id}/activity_log/${al_type}.json?user_email=${upload_user_email}&user_token=${upload_user_token}")"
 
 if [ "$DEBUG" ]; then
   echo ${activities}

@@ -57,7 +57,7 @@ module DynamicModelExtension
       # is not persisted with this change. See issue #1129.
       original_app_type = current_user&.app_type
       bulk_msg_app = Settings.bulk_msg_app
-      current_user.app_type = bulk_msg_app if current_user && bulk_msg_app
+      current_user.effective_app_type_id = bulk_msg_app.id if current_user && bulk_msg_app
 
       self.class.transaction do
         update!(current_user: current_user, response: response)
@@ -68,7 +68,7 @@ module DynamicModelExtension
         end
       end
     ensure
-      current_user.app_type = original_app_type if current_user
+      current_user.effective_app_type_id = original_app_type&.id if current_user
     end
 
   end

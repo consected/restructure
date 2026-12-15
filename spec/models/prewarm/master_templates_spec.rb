@@ -52,6 +52,13 @@ RSpec.describe Prewarm::MasterTemplates do
     'pw-panel'
   end
 
+  def prewarmed_master_skeleton_cache_key(user)
+    ::MasterTemplates::SkeletonSignature.new.cache_key(
+      user_or_admin: user, paired_user: user,
+      script_name: Prewarm::MasterTemplates.script_name_for(@app_type)
+    )
+  end
+
   def setup_dm_resource(table_name, label)
     class_name = table_name.singularize.camelize.to_sym
     DynamicModel.active.where(table_name:).reload.each { |dm| dm.disable!(@admin) }
@@ -77,8 +84,8 @@ RSpec.describe Prewarm::MasterTemplates do
   end
 
   it 'renders the cache-owning outer partial so the Rails fragment is prewarmed' do
-    expect(PrewarmController.renderer).to receive(:render)
-      .with(partial: 'masters/cache_search_results_template').and_call_original
+    expect(PrewarmController.renderer).to receive(:with_defaults)
+      .with('SCRIPT_NAME' => Prewarm::MasterTemplates.script_name_for(@app_type)).and_call_original
 
     described_class.render_for(@user, @app_type)
   end
@@ -86,7 +93,7 @@ RSpec.describe Prewarm::MasterTemplates do
   it 'populates the Rails fragment cache for the representative user and app type' do
     previous_caching = Rails.configuration.action_controller.perform_caching
     Rails.configuration.action_controller.perform_caching = true
-    fragment_cache_key = fresh_master_skeleton_cache_key(@user)
+    fragment_cache_key = prewarmed_master_skeleton_cache_key(@user)
     Rails.cache.delete(fragment_cache_key)
 
     described_class.render_for(@user, @app_type)
@@ -103,9 +110,10 @@ RSpec.describe Prewarm::MasterTemplates do
   it 'returns nil when rendering does not populate the fragment cache' do
     previous_caching = Rails.configuration.action_controller.perform_caching
     Rails.configuration.action_controller.perform_caching = true
-    fragment_cache_key = fresh_master_skeleton_cache_key(@user)
+    fragment_cache_key = prewarmed_master_skeleton_cache_key(@user)
     Rails.cache.delete(fragment_cache_key)
-    allow(PrewarmController.renderer).to receive(:render).and_return('<script src="/missing.js"></script>')
+    allow(PrewarmController.renderer).to receive(:with_defaults)
+      .and_return(double(render: '<script src="/missing.js"></script>'))
 
     expect(described_class.render_for(@user, @app_type)).to be_nil
   ensure

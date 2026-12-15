@@ -42,6 +42,7 @@ class SaveTriggers::Background < SaveTriggers::SaveTriggersBase
     item_class = @item.class.name
     item_id = @item.id
     user_id = @item.current_user&.id
+    app_type_id = @item.current_user&.app_type_id
 
     Rails.logger.info "[SaveTrigger::Background] Queuing #{triggers.length} triggers for #{item_class}##{item_id}"
 
@@ -49,6 +50,7 @@ class SaveTriggers::Background < SaveTriggers::SaveTriggersBase
       item_class:,
       item_id:,
       user_id:,
+      app_type_id:,
       triggers: triggers.as_json
     }
     job_arguments[:context] = context if context_form

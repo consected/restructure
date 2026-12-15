@@ -22,18 +22,19 @@ module MasterTemplates
 
     # @param app_type_id [Integer, nil]
     # @return [String] hex digest of the structural state for the app type
-    def signature(app_type_id:)
+    def signature(app_type_id:, script_name: '')
       @signatures ||= {}
-      @signatures[app_type_id] ||= compute_signature(app_type_id)
+      key = [app_type_id, script_name]
+      @signatures[key] ||= compute_signature(app_type_id, script_name)
     end
 
     # @param user_or_admin [User, Admin, nil] the signed in (or forced) user or admin
     # @param paired_user [User, nil] the effective user, which provides the app type
     # @return [String] hex digest scoping the signature to the user and app type
-    def cache_key(user_or_admin:, paired_user:)
+    def cache_key(user_or_admin:, paired_user:, script_name: '')
       app_type_id = paired_user&.app_type_id
-      scope = [user_or_admin&.class&.name, user_or_admin&.id, app_type_id, paired_user&.id]
-      Digest::SHA256.hexdigest([signature(app_type_id:), *scope].to_json)
+      scope = [user_or_admin&.class&.name, user_or_admin&.id, app_type_id, paired_user&.id, script_name]
+      Digest::SHA256.hexdigest([signature(app_type_id:, script_name:), *scope].to_json)
     end
 
     def definition_structure(definition)
@@ -49,12 +50,13 @@ module MasterTemplates
 
     private
 
-    def compute_signature(app_type_id)
+    def compute_signature(app_type_id, script_name)
       Digest::SHA256.hexdigest([
         Application.server_cache_version,
         SKELETON_CACHE_VERSION,
         Settings::OnlyLoadAppTypes,
         app_type_id,
+        script_name,
         definition_sets,
         matching_panels(app_type_id),
         *HandlebarsPrecompiler.app_type_access_control_timestamps(app_type_id),

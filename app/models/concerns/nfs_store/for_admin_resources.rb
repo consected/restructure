@@ -21,7 +21,7 @@ module NfsStore
       user = file_store_user
       orig_app_type_id = user.app_type_id
       admin_app_type_id = admin_file_store_app_type_id
-      user.app_type_id = admin_app_type_id if admin_app_type_id && admin_app_type_id != orig_app_type_id
+      user.effective_app_type_id = admin_app_type_id if admin_app_type_id && admin_app_type_id != orig_app_type_id
 
       master.current_user = user
 
@@ -37,7 +37,7 @@ module NfsStore
 
       @file_store = container
     ensure
-      user&.app_type_id = orig_app_type_id if admin_app_type_id && admin_app_type_id != orig_app_type_id
+      user&.effective_app_type_id = orig_app_type_id if admin_app_type_id && admin_app_type_id != orig_app_type_id
     end
 
     #
