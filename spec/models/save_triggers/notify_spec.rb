@@ -11,6 +11,8 @@
 # missing tags blanked, while a named content template is resolved when the message is
 # sent, where a missing tag raises (#1381), automatic tracker-entry opt-out (#1479), and
 # layout/content template names resolved from the triggered item (#1615).
+# Also verifies effective app types survive notification-job GlobalID serialization,
+# while the bulk-message app remains the fallback when no alternate batch user is configured.
 
 require 'rails_helper'
 
@@ -22,6 +24,7 @@ RSpec.describe SaveTriggers::Notify, type: :model do
   include ActivityLogSupport
   include AwsApiStubs
   include SaveTriggerNotifySpecSupport
+  include ActiveJob::TestHelper
 
   describe 'notify trigger' do
     before :all do
@@ -1589,6 +1592,56 @@ RSpec.describe SaveTriggers::Notify, type: :model do
       expect(new_mn.app_type).to eq @at2
       # The user on the notification should be @u0 (the resolved alt_batch_user), not the triggering @user
       expect(new_mn.user.id).to eq @u0.id
+    end
+
+    it 'uses the configured app type for the alternate batch user after the queued job reloads it' do
+      stored_app_type_id = @user.app_type_id
+      @u0.update!(app_type_id: stored_app_type_id)
+
+      config = {
+        type: 'email',
+        role: 'test',
+        app_type: @at2.id,
+        user: @u0.email,
+        layout_template: @layout.name,
+        content_template: @content.name,
+        subject: 'serialized app type test'
+      }
+      trigger = SaveTriggers::Notify.new(config, @al)
+
+      expect(NotificationMailer).to receive(:send_message_notification) do |notification|
+        expect(notification.send(:batch_user).app_type_id).to eq(@at2.id)
+        double(deliver_now: true)
+      end
+
+      perform_enqueued_jobs do
+        trigger.perform
+      end
+
+      expect(User.find(@u0.id).app_type_id).to eq(stored_app_type_id)
+    end
+
+    it 'uses the bulk message app when no alternate batch user is configured' do
+      allow(Settings).to receive(:bulk_msg_app).and_return(@at2)
+      allow(User).to receive(:batch_user).and_return(@u0)
+
+      config = {
+        type: 'email',
+        role: 'test',
+        layout_template: @layout.name,
+        content_template: @content.name,
+        subject: 'bulk message app fallback test'
+      }
+      trigger = SaveTriggers::Notify.new(config, @al)
+
+      expect(NotificationMailer).to receive(:send_message_notification) do |notification|
+        expect(notification.send(:batch_user).app_type_id).to eq(@at2.id)
+        double(deliver_now: true)
+      end
+
+      perform_enqueued_jobs do
+        trigger.perform
+      end
     end
 
     it 'does not resolve a config app_type outside the app types loaded on this server (OnlyLoadAppTypes) - issue #1318' do
