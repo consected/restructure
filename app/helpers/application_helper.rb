@@ -238,7 +238,10 @@ module ApplicationHelper
     key = key.to_s
     return force_default if force_default
 
-    key = key.sub(remove, '') if remove
+    if remove
+      stripped = key.sub(remove, '')
+      key = stripped if stripped.present?
+    end
     t("field_names.#{key}", default: key.humanize).capitalize
   end
 

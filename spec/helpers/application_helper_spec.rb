@@ -5,6 +5,7 @@
 # Tests helper methods used across the application for view rendering and error handling.
 #
 # Test Coverage:
+# - #label_for: removes matching field-name prefixes without producing an empty key
 # - #remove_empty_error: Removes DoNotDisplayErrorMessage markers from validation errors
 #   - Filters out DoNotDisplayErrorMessage markers while preserving valid error messages
 #   - Removes entire error fields that contain only DoNotDisplayErrorMessage markers
@@ -49,6 +50,23 @@ RSpec.describe ApplicationHelper, type: :helper do
 
       # The entire key should be removed
       expect(errors.messages.key?(:terms_of_use_accepted)).to be false
+    end
+  end
+
+  describe '#label_for' do
+    it 'uses the full field name when removing the prefix would leave it empty' do
+      expect(helper.label_for(:multi_editable_choices, {}, /^multi_editable_choices/))
+        .to eq('Multi editable choices')
+    end
+
+    it 'strips a matching prefix when a suffix remains' do
+      expect(helper.label_for(:multi_editable_choices_abc, {}, /^multi_editable_choices/))
+        .to eq('Abc')
+    end
+
+    it 'keeps the full field name when the prefix does not match' do
+      expect(helper.label_for(:other_field, {}, /^multi_editable_choices/))
+        .to eq('Other field')
     end
   end
 end
