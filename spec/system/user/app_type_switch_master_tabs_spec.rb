@@ -22,7 +22,7 @@ require 'rails_helper'
 # generation, Handlebars compilation and client-side rendering) in single examples that:
 # - switch a user between two app types and verify the correct tabs are shown in each
 # - verify the navbar switch and all master/search/tab navigation retain the URL namespace
-# - open two app namespaces in separate browser tabs and verify each keeps its own app context
+# - interleave app-specific panel writes across two browser tabs while the stored app type changes
 # - switch between two users with different access and verify per-user tabs are correct
 # - (issue #1400 Phase 1) repeat logins/app-loads across multiple users as SMOKE coverage
 #   that widening the UAC/role cache-key scope to include app_type_id: nil rows did not
@@ -81,6 +81,14 @@ describe 'master panel tabs across app type and user switches', js: true, driver
       table_name:,
       category: :details,
       field_list: 'description',
+      options: <<~YAML,
+        default:
+          field_options:
+            description:
+              edit_as:
+                field_type: notes
+              format: plain
+      YAML
       primary_key_name: 'id',
       foreign_key_name: 'master_id'
     )
@@ -140,6 +148,42 @@ describe 'master panel tabs across app type and user switches', js: true, driver
     expect(page).to have_css("#master-#{@master_id}")
     expand_master_record(master_id: @master_id)
     finish_page_loading
+  end
+
+  def open_app_panel(panel_name)
+    tab = find("a[data-panel-tab='#{panel_name}']", wait: 15)
+    target = tab['data-target']
+    expect(target).to be_present
+
+    scroll_into_view(tab)
+    tab.click unless page.has_css?("#{target}.collapse.in", visible: :all, wait: 0)
+    finish_page_loading
+    expect(page).to have_css("#{target}.collapse.in", wait: 15)
+  end
+
+  def create_panel_record(panel_name:, table_name:, description:)
+    open_app_panel(panel_name)
+    add_button = find("a.add-item-button[href*='dynamic_model/#{table_name}/new']", wait: 15)
+    scroll_into_view(add_button)
+    add_button.click
+
+    form_selector = "form.new_dynamic_model_#{table_name.singularize}"
+    expect(page).to have_css(form_selector, wait: 15)
+    within(form_selector) do
+      finish_form_formatting
+      fill_in_field('description', description)
+      click_button 'Save'
+    end
+    expect(page).not_to have_css(form_selector, wait: 15)
+    finish_page_loading
+
+    @master.public_send("dynamic_model__#{table_name}")
+           .reload.find_by!(description:)
+  end
+
+  def expect_app_context(app_type)
+    expect(page.current_path).to start_with("#{app_namespace(app_type)}/")
+    expect(page).to have_css("body.app-type-name-#{app_type.name.id_hyphenate}")
   end
 
   before(:all) do
@@ -225,30 +269,87 @@ describe 'master panel tabs across app type and user switches', js: true, driver
     expect(page).to have_css("#master-#{@master_id}-main-container")
   end
 
-  it 'keeps two app namespaces independent in separate browser tabs' do
+  it 'keeps two app namespaces independent when requests interleave across browser tabs' do
     login_as @user1, @user1_password
     expand_test_master
+    expect_app_context(@app_type_a)
     expect(page).to have_css("a[data-panel-tab='#{PanelA}']")
 
     original_window = page.current_window
-    second_window = open_new_window
-    within_window(second_window) do
-      visit "#{app_namespace(@app_type_b)}/masters/search?utf8=%E2%9C%93&nav_q_id=#{@master_id}"
-      finish_page_loading
-      expand_master_record(master_id: @master_id)
-      finish_page_loading
+    second_window = nil
 
-      expect(page.current_path).to include("#{app_namespace(@app_type_b)}/masters/search")
-      expect(page).to have_css("a[data-panel-tab='#{PanelB}']")
-      expect(page).not_to have_css("a[data-panel-tab='#{PanelA}']")
-    end
+    begin
+      second_window = open_new_window
+      within_window(second_window) do
+        @active_app_type = @app_type_a
+        visit "#{app_namespace(@app_type_a)}/masters/search?utf8=%E2%9C%93&nav_q_id=#{@master_id}"
+        finish_page_loading
+        expect_app_context(@app_type_a)
 
-    within_window(original_window) do
-      expect(page.current_path).to include("#{app_namespace(@app_type_a)}/masters/search")
-      expect(page).to have_css("a[data-panel-tab='#{PanelA}']")
-      expect(page).not_to have_css("a[data-panel-tab='#{PanelB}']")
+        # This is the only browser action in the example that persists a new app type.
+        switch_app_type @app_type_b
+        expect_app_context(@app_type_b)
+        expand_test_master
+        expect(page).to have_css("a[data-panel-tab='#{PanelB}']")
+        expect(page).not_to have_css("a[data-panel-tab='#{PanelA}']")
+
+        b_description = "browser b #{SecureRandom.hex(4)}"
+        b_record = create_panel_record(panel_name: PanelB, table_name: 'test_ats_b_recs',
+                                       description: b_description)
+        expect(b_record.master_id).to eq(@master_id)
+        expect(User.find(@user1.id).read_attribute(:app_type_id)).to eq(@app_type_b.id)
+      end
+
+      within_window(original_window) do
+        @active_app_type = @app_type_a
+        expand_test_master
+        expect_app_context(@app_type_a)
+        expect(page).to have_css("a[data-panel-tab='#{PanelA}']")
+        expect(page).not_to have_css("a[data-panel-tab='#{PanelB}']")
+
+        a_description = "browser a #{SecureRandom.hex(4)}"
+        a_record = create_panel_record(panel_name: PanelA, table_name: 'test_ats_a_recs',
+                                       description: a_description)
+        expect(a_record.master_id).to eq(@master_id)
+        expect(User.find(@user1.id).read_attribute(:app_type_id)).to eq(@app_type_b.id)
+      end
+
+      # Model a different server updating the shared column between browser requests.
+      User.where(id: @user1.id).update_all(app_type_id: @app_type_a.id) # rubocop:disable Rails/SkipsModelValidations
+
+      within_window(original_window) do
+        @active_app_type = @app_type_a
+        expand_test_master
+        expect_app_context(@app_type_a)
+        expect(page).to have_css("a[data-panel-tab='#{PanelA}']")
+        expect(page).not_to have_css("a[data-panel-tab='#{PanelB}']")
+        open_app_panel(PanelA)
+        expect(User.find(@user1.id).read_attribute(:app_type_id)).to eq(@app_type_a.id)
+        expect(page).not_to have_css('.alert-danger')
+      end
+
+      within_window(second_window) do
+        @active_app_type = @app_type_b
+        expand_test_master
+        expect_app_context(@app_type_b)
+        expect(page).to have_css("a[data-panel-tab='#{PanelB}']")
+        expect(page).not_to have_css("a[data-panel-tab='#{PanelA}']")
+        open_app_panel(PanelB)
+        expect(User.find(@user1.id).read_attribute(:app_type_id)).to eq(@app_type_a.id)
+        expect(page).not_to have_css('.alert-danger')
+      end
+
+      expect(User.find(@user1.id).read_attribute(:app_type_id)).to eq(@app_type_a.id)
+    ensure
+      if second_window
+        browser = page.driver.browser
+        if browser.window_handles.include?(second_window.handle)
+          browser.switch_to.window(second_window.handle)
+          browser.close
+        end
+        browser.switch_to.window(original_window.handle) if browser.window_handles.include?(original_window.handle)
+      end
     end
-    within_window(second_window) { page.driver.browser.close }
   end
 
   it 'shows the correct master panel tabs for each user when switching users within a session' do

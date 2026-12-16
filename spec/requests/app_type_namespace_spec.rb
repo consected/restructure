@@ -54,6 +54,62 @@ RSpec.describe 'app type namespace', type: :request, app_type_namespace: false d
     expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@stored_app_type.id)
   end
 
+  it 'authorizes writes using the request namespace after an explicit app switch' do
+    sign_in @user
+    setup_access :player_contacts, access: :create, user: @user, app_type: @stored_app_type
+    setup_access :player_contacts, access: :read, user: @user, app_type: @other_app_type
+
+    get namespaced_path(@stored_app_type, '/masters/search'),
+        params: { use_app_type: @other_app_type.name }
+
+    expect(response).to redirect_to(namespaced_path(@other_app_type, '/masters/search'))
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@other_app_type.id)
+
+    data_in_a = "(617)555-#{SecureRandom.random_number(10_000).to_s.rjust(4, '0')}"
+    post namespaced_path(@stored_app_type, "/masters/#{@master.id}/player_contacts.json"),
+         params: { player_contact: { data: data_in_a, rec_type: 'phone', rank: 10 } }
+
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(@stored_app_type.id)
+    expect(@master.player_contacts.reload.find_by(data: data_in_a)).to be_present
+    expect(controller.instance_variable_get(:@player_contact).current_user.app_type_id)
+      .to eq(@stored_app_type.id)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@other_app_type.id)
+
+    data_in_b = "(617)555-#{SecureRandom.random_number(10_000).to_s.rjust(4, '0')}"
+    post namespaced_path(@other_app_type, "/masters/#{@master.id}/player_contacts.json"),
+         params: { player_contact: { data: data_in_b, rec_type: 'phone', rank: 10 } }
+
+    expect(response).to have_http_status(:forbidden)
+    expect(controller.current_user.app_type_id).to eq(@other_app_type.id)
+    expect(@master.player_contacts.reload.find_by(data: data_in_b)).to be_nil
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@other_app_type.id)
+  end
+
+  it 'keeps namespace requests independent when another server changes the stored app type' do
+    sign_in @user
+
+    get namespaced_path(@stored_app_type, '/masters/search')
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(@stored_app_type.id)
+
+    # Bypass callbacks to simulate a raw app_type_id change made by another server.
+    User.where(id: @user.id).update_all(app_type_id: @other_app_type.id) # rubocop:disable Rails/SkipsModelValidations
+    get namespaced_path(@stored_app_type, '/masters/search')
+
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(@stored_app_type.id)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@other_app_type.id)
+
+    # Bypass callbacks to simulate a raw app_type_id change made by another server.
+    User.where(id: @user.id).update_all(app_type_id: nil) # rubocop:disable Rails/SkipsModelValidations
+    get namespaced_path(@stored_app_type, '/masters/search')
+
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(@stored_app_type.id)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to be_nil
+  end
+
   it 'gives the client the effective app type id rather than the stored column' do
     sign_in @user
 
@@ -239,6 +295,39 @@ RSpec.describe 'app type namespace', type: :request, app_type_namespace: false d
     expect(@user.reload.app_type_id).to eq(@stored_app_type.id)
   end
 
+  it 'interleaves token API and browser requests without sharing app context' do
+    sign_in @user
+    headers = { 'X-User-Email' => @user.email, 'X-User-Token' => @user_token }
+    api_path = "/masters/#{@master.id}/player_contacts.json"
+
+    get namespaced_path(@stored_app_type, api_path),
+        params: { use_app_type: @other_app_type.id }, headers: headers
+
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(@stored_app_type.id)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@stored_app_type.id)
+
+    get namespaced_path(@other_app_type, '/masters/search')
+
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(@other_app_type.id)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@stored_app_type.id)
+
+    get namespaced_path(@other_app_type, api_path),
+        params: { use_app_type: @stored_app_type.id }, headers: headers
+
+    expect(response).to have_http_status(:ok)
+    expect(controller.current_user.app_type_id).to eq(@other_app_type.id)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@stored_app_type.id)
+
+    post '/masters/create.json',
+         params: { master: {}, use_app_type: @other_app_type.id },
+         headers: headers
+
+    expect(response).to have_http_status(:bad_request)
+    expect(response.parsed_body).to include('message' => 'app type namespace required')
+  end
+
   it 'rejects an unavailable namespaced app type with 403 for JSON requests' do
     get namespaced_path(@unavailable_app_type, '/masters.json'), params: api_credentials
 
@@ -277,13 +366,20 @@ RSpec.describe 'app type namespace', type: :request, app_type_namespace: false d
     get namespaced_path(@stored_app_type, path),
         params: api_credentials.merge(cache_result: true)
     expect(response).to have_http_status(:ok)
-    first_etag = response.headers['ETag']
+    first_a_etag = response.headers['ETag']
 
     get namespaced_path(@other_app_type, path),
         params: api_credentials.merge(cache_result: true)
 
     expect(response).to have_http_status(:ok)
-    expect(response.headers['ETag']).not_to eq(first_etag)
+    b_etag = response.headers['ETag']
+    expect(b_etag).not_to eq(first_a_etag)
+
+    get namespaced_path(@stored_app_type, path),
+        params: api_credentials.merge(cache_result: true)
+
+    expect(response).to have_http_status(:ok)
+    expect(response.headers['ETag']).to eq(first_a_etag)
   end
 
   it 'persists and redirects only for an explicit UI app type switch' do
