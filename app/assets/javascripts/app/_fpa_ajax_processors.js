@@ -483,6 +483,7 @@ _fpa.processor_handlers = {
   form_setup: function (block) {
     _fpa.form_utils.setup_datepickers(block);
     _fpa.form_utils.mask_inputs(block);
+    _fpa.postprocessors_reports.setup_code_editors(block);
   },
 
   label_changes: function (block) {

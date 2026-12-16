@@ -506,13 +506,31 @@ class ReportsController < UserBaseController
   def refine_permitted_params(param_list)
     res = param_list.dup
 
+    # Fields that Handler converts from submitted text
+    text_fields = Dynamic::FieldEditAs::Handler.text_field_names(report_model_field_options, report_model.column_names)
+
     ms_keys = res.select { |a| report_model.columns_hash[a.to_s]&.array }
     ms_keys.each do |k|
       res.delete(k)
-      res << { k => [] }
+      res << (permit_as_scalar?(k, text_fields) ? k : { k => [] })
     end
 
     res
+  end
+
+  # A text field is submitted as a single string (for example, the multi_editable_choices textarea), so it is
+  # permitted as a scalar. An array submitted for it is permitted as an array, and is saved as submitted.
+  # @param [Symbol, String] key - the field name
+  # @param [Array<String>] text_fields - fields converted from submitted text
+  # @return [Boolean]
+  def permit_as_scalar?(key, text_fields)
+    text_fields.include?(key.to_s) && !params.dig(report_params_holder, key).is_a?(Array)
+  end
+
+  # Field options of the report's edit model class, used to decide which fields are translated on save
+  # @return [Hash]
+  def report_model_field_options
+    report_model.try(:default_options)&.field_options || {}
   end
 
   def secure_params
@@ -541,10 +559,13 @@ class ReportsController < UserBaseController
     view_options = report_options.view_options
     explicit_show_as = report_options.column_options.show_as.to_h
     columns = @report_item.class.columns_hash
+    edit_handler = Classification::SelectionOptionsHandler.new(user_base_object: @report_item)
 
     @report_item.attributes.each_with_object({}) do |(name, value), html|
-      show_as = explicit_show_as[name] || Reports::AutomaticShowAs.for_value(view_options, columns[name]&.type, value)
-      next unless %w[yaml checkbox].include?(show_as)
+      show_as = explicit_show_as[name] ||
+                Reports::AutomaticShowAs.for_value(view_options, columns[name]&.type, value, column_name: name,
+                                                   field_type: edit_handler.edit_as_field_type_for(name))
+      next unless %w[yaml checkbox multi_editable_list multi_editable_choices].include?(show_as)
 
       cell = ReportResults::ReportsCommonResultCell.new(nil, value, name, nil, show_as, nil)
       tag = cell.html_tag

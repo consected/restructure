@@ -88,6 +88,7 @@ describe 'dynamic models fields and views', js: true, driver: $browser_driver do
 
       b.click
       expect(page).to have_css('form.new_dynamic_model_test_all_v2_field', wait: 10)
+      expect(page).to have_css('form.new_dynamic_model_test_all_v2_field .CodeMirror', minimum: 2, wait: 10)
       new_num = rand(100_000_000..999_999_999)
       within('form.new_dynamic_model_test_all_v2_field') do
         sleep 2
@@ -111,9 +112,9 @@ describe 'dynamic models fields and views', js: true, driver: $browser_driver do
         # Boolean field
         check 'A boolean'
 
-        # JSON/JSONB fields
-        fill_in 'Json', with: '{"key": "value"}'
-        fill_in 'Jsonb', with: '{"name": "Test", "active": true}'
+        # JSON/JSONB fields are CodeMirror editors on master record forms
+        codemirror_set_field_value(label: 'Json', value: '{"key": "value"}')
+        codemirror_set_field_value(label: 'Jsonb', value: '{"name": "Test", "active": true}')
 
         # Classification fields
         select 'General', from: 'Protocol'

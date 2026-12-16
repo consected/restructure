@@ -163,6 +163,32 @@
     {{/unless}}
 
 
+{{! ####### Multi editable lists and choices: bulleted lists, as in report results}}
+  {{else is field_type 'includes' '^multi_editable_list' }}
+    <li class="{{> field_result_class}} is--multi" data-field-name="{{key}}" data-field-type="{{field_type}}" data-field-val="{{this_value}}">{{> field_label label_resource_name=(or name_with_option_type name) replace='^multi_' }}
+      {{#if this_value}}
+      {{#is this_value 'typeof' 'object'}}
+      <ul class="multi-editable-list">
+        {{#each this_value}}<li class="report-list-items">{{this}}</li>{{/each}}
+      </ul>
+      {{else}}
+      <strong>{{this_value}}</strong>
+      {{/is}}
+      {{/if}}
+    </li>
+  {{else is field_type 'includes' '^multi_editable_choices' }}
+    <li class="{{> field_result_class}} is--multi" data-field-name="{{key}}" data-field-type="{{field_type}}" data-field-val="{{this_value}}">{{> field_label label_resource_name=(or name_with_option_type name) replace='^multi_' }}
+      {{#if this_value}}
+      {{#is this_value 'typeof' 'object'}}
+      <ul class="multi-editable-choices">
+        {{#each this_value}}<li class="report-list-items">{{#is this 'typeof' 'object'}}{{this.[0]}}: {{this.[1]}}{{else}}{{this}}{{/is}}</li>{{/each}}
+      </ul>
+      {{else}}
+      <strong>{{this_value}}</strong>
+      {{/is}}
+      {{/if}}
+    </li>
+
 {{! ####### Field name starts with ...}}
   {{else is field_type 'includes' '^multi_' }}
     <li class="{{> field_result_class}} is--select-field is--multi" data-field-name="{{key}}" data-field-type="{{field_type}}" data-field-val="{{this_value}}">{{> field_label label_resource_name=(or name_with_option_type name) replace='^multi_' }}

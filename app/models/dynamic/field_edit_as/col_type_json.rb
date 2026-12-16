@@ -47,7 +47,7 @@ module Dynamic
         return curr_val if curr_val.is_a?(Hash) || curr_val.is_a?(Array)
 
         # An empty string result (for example from resubmitting the YAML document
-        # "--- ''\n", which is what String.yaml_dump produces for a blank value) is
+        # "--- ''\n", produced by earlier versions of String.yaml_dump for a blank value) is
         # treated the same as a blank submission, allowing the column to be cleared,
         # rather than raising. Other scalars (null, false, bare words, etc) still raise.
         return nil if curr_val.is_a?(String) && curr_val.empty?

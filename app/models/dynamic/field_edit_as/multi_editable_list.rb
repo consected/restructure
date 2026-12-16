@@ -13,7 +13,7 @@ module Dynamic
       def self.persistable_value(saved_value)
         return unless saved_value.present?
 
-        saved_value.to_s.split("\n").compact
+        saved_value.to_s.split(/\r?\n/).compact
       end
     end
   end

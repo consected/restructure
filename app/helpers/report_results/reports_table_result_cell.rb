@@ -25,7 +25,9 @@ module ReportResults
         'choice_label' => 'div',
         'iframe' => 'div',
         'yaml' => nil,
-        'filestore_view' => nil
+        'filestore_view' => nil,
+        'multi_editable_list' => 'ul',
+        'multi_editable_choices' => 'ul'
       }
 
       return col_show_as unless mapping.key? col_show_as

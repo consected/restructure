@@ -14,11 +14,11 @@ RSpec.describe Dynamic::FieldEditAs::ColTypeJson, type: :model do
     end
 
     it 'dumps an empty hash to YAML, distinctly from a blank value' do
-      expect(described_class.display_value({})).to eq("--- {}\n")
+      expect(described_class.display_value({})).to eq("{}\n")
     end
 
     it 'dumps an empty array to YAML, distinctly from a blank value' do
-      expect(described_class.display_value([])).to eq("--- []\n")
+      expect(described_class.display_value([])).to eq("[]\n")
     end
 
     it 'returns a blank string for nil' do

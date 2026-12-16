@@ -19,6 +19,9 @@ module Dynamic
       # YAML text back into a Hash/Array for storage.
       TransformFieldTypes = %w[multi_editable_list multi_editable_choices col_type_json].freeze
 
+      # Subset of TransformFieldTypes that are also matched by a name prefix, as the edit form templates are
+      NameFieldTypes = %w[multi_editable_list multi_editable_choices].freeze
+
       #
       # Initialize with the object instance to be stored to, and the params from
       # the controller to translate
@@ -43,7 +46,11 @@ module Dynamic
           use = TransformFieldTypes.find { |f| edit_as_field_type.include? f }
           next unless use
 
+          # Only text submitted for the field is translated. A field that was not submitted must not be cleared,
+          # and an array (already persistable, for example for an array column) is saved as it is.
           value = params[field_name]
+          next unless value.is_a?(String)
+
           begin
             new_value = "dynamic/field_edit_as/#{use}".camelize.constantize.persistable_value(value)
           rescue InvalidFieldValue => e
@@ -57,6 +64,28 @@ module Dynamic
         end
 
         res
+      end
+
+      #
+      # Name-prefixed fields are matched by name when rendering the edit form, so they are
+      # translated the same way on save, without needing edit_as.field_type to be configured.
+      # @param [String] field_name
+      # @return [String, nil] the field name if it has a name-prefixed field type
+      def self.name_field_type(field_name)
+        field_name.to_s if NameFieldTypes.any? { |t| field_name.to_s.start_with?("#{t}_") }
+      end
+
+      #
+      # Names of the fields whose submitted value is text converted by #translate_to_persistable.
+      # These are submitted as strings, so they must be permitted as scalars, not only as arrays.
+      # @param [Hash] field_options - field options, as from option_type_config.field_options
+      # @param [Array<String>] column_names - column names of the model
+      # @return [Array<String>]
+      def self.text_field_names(field_options, column_names)
+        column_names.map(&:to_s).select do |fn|
+          field_type = field_options.dig(fn.to_sym, :edit_as, :field_type) || name_field_type(fn)
+          field_type.present? && TransformFieldTypes.any? { |f| field_type.include? f }
+        end
       end
 
       private
@@ -73,7 +102,7 @@ module Dynamic
         field_list.to_h do |fn|
           [
             fn.to_sym,
-            fo.dig(fn.to_sym, :edit_as, :field_type) || "col_type_#{cols[fn].type}"
+            fo.dig(fn.to_sym, :edit_as, :field_type) || self.class.name_field_type(fn) || "col_type_#{cols[fn].type}"
           ]
         end
       end

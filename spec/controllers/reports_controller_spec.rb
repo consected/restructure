@@ -138,6 +138,12 @@ RSpec.describe ReportsController, type: :controller do
           admin_id integer
         );
         INSERT INTO dynamic_test.report_raw_admin_issue_1651 (label) VALUES ('original');
+        DROP TABLE IF EXISTS dynamic_test.report_multi_editable_issue;
+        CREATE TABLE dynamic_test.report_multi_editable_issue (
+          id serial PRIMARY KEY,
+          multi_editable_list_items varchar[]
+        );
+        INSERT INTO dynamic_test.report_multi_editable_issue (multi_editable_list_items) VALUES ('{original}');
       SQL
     end
 
@@ -145,6 +151,7 @@ RSpec.describe ReportsController, type: :controller do
       ActiveRecord::Base.connection.execute 'DROP TABLE IF EXISTS dynamic_test.report_ownerless_issue_1651'
       ActiveRecord::Base.connection.execute 'DROP TABLE IF EXISTS dynamic_test.report_plain_user_issue_1651'
       ActiveRecord::Base.connection.execute 'DROP TABLE IF EXISTS dynamic_test.report_raw_admin_issue_1651'
+      ActiveRecord::Base.connection.execute 'DROP TABLE IF EXISTS dynamic_test.report_multi_editable_issue'
     end
 
     def make_report_editable(table_name, field_names)
@@ -343,6 +350,28 @@ RSpec.describe ReportsController, type: :controller do
         report_id: inaccessible_report.id, param_name => { label: 'created' }
       }
       expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'saves an array submitted for a multi editable list field as an array' do
+      report = make_report_editable('report_multi_editable_issue', 'multi_editable_list_items')
+      grant_report_data_capabilities(:edit_report_data)
+      item = report.edit_model_class.last
+
+      update_report_item(report, item, multi_editable_list_items: %w[one two])
+
+      expect(response).to have_http_status(:ok)
+      expect(item.reload.multi_editable_list_items).to eq %w[one two]
+    end
+
+    it 'saves text submitted for a multi editable list field as one item per line' do
+      report = make_report_editable('report_multi_editable_issue', 'multi_editable_list_items')
+      grant_report_data_capabilities(:edit_report_data)
+      item = report.edit_model_class.last
+
+      update_report_item(report, item, multi_editable_list_items: "one\r\ntwo\r\n")
+
+      expect(response).to have_http_status(:ok)
+      expect(item.reload.multi_editable_list_items).to eq %w[one two]
     end
 
     it 'allows a user to create and update a normal table and does not force save' do

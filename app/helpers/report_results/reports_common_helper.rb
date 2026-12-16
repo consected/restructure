@@ -53,7 +53,10 @@ module ReportResults
     # rubocop:disable-next Rails/HelperInstanceVariable
     def set_automatic_result_cell_show_as(field_num, content)
       col_name = report_column_name(field_num)
-      automatic = Reports::AutomaticShowAs.for_value(@view_options, @column_types[field_num], content)
+      table_name = @result_tables&.[](field_num)
+      field_type = selection_options_handler_for(table_name).edit_as_field_type_for(col_name) if table_name
+      automatic = Reports::AutomaticShowAs.for_value(@view_options, @column_types[field_num], content,
+                                                     column_name: col_name, field_type:)
       @show_as[col_name] ||= automatic if automatic
     end
 

@@ -133,15 +133,18 @@ _fpa.postprocessors_reports = {
 
   // Code editor fields and read-only YAML result fields need CodeMirror, which is not loaded on every page. Load it
   // on demand and then set up each editor. The bundle and stylesheet URLs are data attributes on the editor or row.
-  setup_code_editors: function ($container) {
+  setup_code_editors: function ($container, visible_only) {
     var $editors = $container.find('textarea.code-editor, textarea.report-yaml__editor').not('.code-editor-formatted');
+    // Hidden editors are set up when they are shown, so they are not created without a layout to draw in
+    if (visible_only) $editors = $editors.filter(':visible');
     if ($editors.length === 0) return;
 
     var js_url = $editors.first().attr('data-codemirror-js') || $container.attr('data-codemirror-js');
     var css_url = $editors.first().attr('data-codemirror-css') || $container.attr('data-codemirror-css');
     _fpa.postprocessors_reports.load_codemirror(js_url, css_url)
       .done(function () {
-        $editors.each(function () {
+        // Filter again: an overlapping call may have set up some of these editors while CodeMirror was loading
+        $editors.not('.code-editor-formatted').each(function () {
           // The row may have been cancelled while CodeMirror was loading
           if (!$.contains(document, this)) return;
 
@@ -504,17 +507,41 @@ _fpa.postprocessors_reports = {
 
         var cell_content = data.report_item[i];
 
-        // json/jsonb values (including arrays) are shown as escaped JSON text, as report results show them, so
-        // they are never inserted as HTML. jQuery's .html() with an object would also leave the cell empty.
+        // Values are inserted as text. json/jsonb values are shown as JSON text, as report results show them, and
+        // other values are escaped before they are placed in the cell's HTML. Null values are left as they are.
         var is_json = json_fields.indexOf(i) !== -1;
-        if (is_json && cell_content !== null && cell_content !== undefined) {
-          cell_content = $('<div>').text(JSON.stringify(cell_content)).html();
-        }
+        var escape_value = function (value) {
+          return (value === null || value === undefined) ? value : _fpa.utils.escape_html(value);
+        };
 
         // Show as a specific type
         var ct = cell.attr('data-col-type');
         var sa = show_as[ct];
-        var orig_cell_content = cell_content;
+
+        // Format the cell as a list if it is an array or show_as specifies it is tags. JSON values are not lists here.
+        var is_array = cell.attr('data-col-var-type') === 'Array';
+        var is_tags = show_as[i] == 'tags';
+        if (!is_json && cell_content && (is_array || is_tags)) {
+          var ul_class = is_tags ? 'report-result-cell-tags' : 'report-list-items'
+          var $res = $(`<ul class="${ul_class}"></ul>`)
+          cell_content.forEach((item) => {
+            if (!item || item == '') return;
+
+            $res.append($('<li>').addClass(ul_class).text(item));
+          })
+
+          cell.html($res);
+          continue;
+        }
+
+        if (is_json) {
+          if (cell_content !== null && cell_content !== undefined) {
+            cell_content = escape_value(JSON.stringify(cell_content));
+          }
+        } else {
+          cell_content = escape_value(cell_content);
+        }
+
         if (sa) {
           if (sa === 'filestore_view') {
             cell_content = `<span class="use-secure-view-on-links">${cell_content}</span>`;
@@ -522,24 +549,6 @@ _fpa.postprocessors_reports = {
             sa = mapping[sa] || sa
             cell_content = `<${sa}>${cell_content}</${sa}>`
           }
-        }
-
-        // Format the cell if it is an array or show_as specifies it is tags. JSON values are already text.
-        var is_array = cell.attr('data-col-var-type') === 'Array';
-        var is_tags = show_as[i] == 'tags';
-        if (!is_json && orig_cell_content && (is_array || is_tags)) {
-          var ul_class = is_tags ? 'report-result-cell-tags' : 'report-list-items'
-          var $res = $(`<ul class="${ul_class}"></ul>`)
-          orig_cell_content.forEach((item) => {
-            if (!item || item == '') return;
-
-            var li = document.createElement('li');
-            li.className = ul_class;
-            li.innerHTML = item;
-            $res.append(li)
-          })
-
-          cell_content = $res;
         }
 
         cell.html(cell_content);
@@ -555,8 +564,9 @@ _fpa.postprocessors_reports = {
       row.find('.td-time-formatted').removeClass('td-time-formatted');
       row.find('.td-date-formatted').removeClass('td-date-formatted');
       _fpa.postprocessors_reports.report_format_result_cells(row, data);
-      _fpa.postprocessors_reports.setup_code_editors(row);
+      // The new row's cells are hidden until the class is removed, so CodeMirror must be set up once they are shown
       row.find('td').removeClass('report-el-was-from-new');
+      _fpa.postprocessors_reports.setup_code_editors(row);
       row.removeClass('use-secure-view-on-links-setup');
       _fpa.form_utils.setup_secure_view_links(row);
     }, 50)
@@ -570,3 +580,18 @@ _fpa.postprocessors_reports = {
 };
 $.extend(_fpa.postprocessors, _fpa.postprocessors_reports);
 $.extend(_fpa.preprocessors, _fpa.preprocessors_reports);
+
+// Editors in a section that was hidden when rendered (such as master record details) are set up when it is opened.
+// Editors that were set up while hidden do not show their text until refreshed, so refresh those when it is opened.
+$(document).on('shown.bs.collapse', function (e) {
+  _fpa.postprocessors_reports.setup_code_editors($(e.target), true);
+  $(e.target).find('textarea.code-editor-formatted').each(function () {
+    if (this.CodeMirror) this.CodeMirror.refresh();
+  });
+});
+
+// The caret of an expandable read-only YAML field points down while its section is open
+$(document).on('shown.bs.collapse hidden.bs.collapse', '.report-yaml__collapse', function (e) {
+  var open = e.type === 'shown';
+  $(`[data-target="#${this.id}"]`).toggleClass('glyphicon-triangle-bottom', open).toggleClass('glyphicon-triangle-right', !open);
+});
