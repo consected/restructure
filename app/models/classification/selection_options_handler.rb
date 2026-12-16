@@ -111,6 +111,22 @@ class Classification::SelectionOptionsHandler
   end
 
   #
+  # The edit_as field_type configured for a field, such as multi_editable_choices_fruit, or nil if none is set
+  # @param [String | Symbol] field_name
+  # @return [String | nil]
+  def edit_as_field_type_for(field_name)
+    field_name = field_name.to_s
+    @edit_as_field_types ||= {}
+    return @edit_as_field_types[field_name] if @edit_as_field_types.key?(field_name)
+
+    @edit_as_field_types[field_name] = nil
+    return unless user_base_object.respond_to?(:option_type_config) && user_base_object.option_type_config
+
+    @edit_as_field_types[field_name] =
+      user_base_object.option_type_config.field_options&.dig(field_name.to_sym, :edit_as, :field_type)
+  end
+
+  #
   # Get the label for the actual field value, based on
   # dynamic definition extra options {field_options: {edit_as: {alt_options: }}}
   # @param [String | Symbol] field_name

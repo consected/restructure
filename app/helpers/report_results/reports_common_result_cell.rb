@@ -36,7 +36,9 @@ module ReportResults
         'choice_label' => 'div',
         'iframe' => 'div',
         'yaml' => nil,
-        'filestore_view' => nil
+        'filestore_view' => nil,
+        'multi_editable_list' => 'ul',
+        'multi_editable_choices' => 'ul'
       }
 
       return col_show_as unless mapping.key? col_show_as
@@ -142,24 +144,35 @@ module ReportResults
     end
 
     #
-    # Show JSON Hash and Array values as YAML in a read-only CodeMirror editor. Other values, or JSON text that does
-    # not parse, are shown as escaped text.
+    # Show JSON Hash and Array values as YAML in a read-only CodeMirror editor, which is opened from a caret so the
+    # value can be expanded when needed. Other values, or JSON text that does not parse, are shown as escaped text.
     def cell_content_for_yaml
       yaml = Dynamic::FieldEditAs::ColTypeJson.display_value(parsed_json_content)
       return html_escape(cell_content) if yaml.blank?
 
       helpers = ActionController::Base.helpers
-      helpers.content_tag(:div, class: 'report-yaml') do
-        helpers.content_tag(
-          :textarea,
-          yaml,
-          class: 'report-yaml__editor',
-          data: {
-            code_editor_type: 'yaml',
-            read_only: true,
-            codemirror_js: helpers.javascript_path('codemirror_sql'),
-            codemirror_css: helpers.stylesheet_path('codemirror_sql')
-          }
+      collapse_id = "report-yaml-#{SecureRandom.hex(6)}"
+      helpers.content_tag(:div, class: 'report-yaml-expandable') do
+        helpers.safe_join(
+          [
+            helpers.content_tag(:a, '', role: 'button', class: 'glyphicon glyphicon-triangle-right report-yaml__caret',
+                                        data: { toggle: 'collapse', target: "##{collapse_id}" }),
+            helpers.content_tag(:div, id: collapse_id, class: 'collapse report-yaml__collapse') do
+              helpers.content_tag(:div, class: 'report-yaml') do
+                helpers.content_tag(
+                  :textarea,
+                  yaml,
+                  class: 'report-yaml__editor',
+                  data: {
+                    code_editor_type: 'yaml',
+                    read_only: true,
+                    codemirror_js: helpers.javascript_path('codemirror_sql'),
+                    codemirror_css: helpers.stylesheet_path('codemirror_sql')
+                  }
+                )
+              end
+            end
+          ]
         )
       end
     rescue JSON::ParserError
@@ -186,6 +199,27 @@ module ReportResults
           <li class="report-list-items">#{el}</li>
         END_HTML
       end.join('').html_safe
+    end
+
+    #
+    # Show the multi editable list as a bulleted list, one item for each value
+    def cell_content_for_multi_editable_list
+      values = multi_editable_values
+      return html_escape(cell_content) unless values
+
+      values.map { |value| %(<li class="report-list-items">#{html_escape value}</li>) }.join.html_safe
+    end
+
+    #
+    # Show the multi editable choices as a bulleted list of 'key: value' items, in the same form as the field is edited
+    def cell_content_for_multi_editable_choices
+      pairs = multi_editable_values
+      return html_escape(cell_content) unless pairs
+
+      pairs.map do |pair|
+        text = pair.is_a?(Array) && pair.length == 2 ? "#{pair[0]}: #{pair[1]}" : pair
+        %(<li class="report-list-items">#{html_escape text}</li>)
+      end.join.html_safe
     end
 
     #
@@ -408,6 +442,14 @@ module ReportResults
       return cell_content unless cell_content.is_a? String
 
       JSON.parse(cell_content)
+    end
+
+    # The values of a multi editable field as an Array, or nil when they are not a list (such as plain text)
+    def multi_editable_values
+      values = cell_content.is_a?(String) ? JSON.parse(cell_content) : cell_content
+      values if values.is_a?(Array)
+    rescue JSON::ParserError
+      nil
     end
 
     def inner_content_hash(content)

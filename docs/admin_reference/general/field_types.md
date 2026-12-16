@@ -169,6 +169,43 @@ These templates are not matched directly by the field matching logic. Instead, t
 | `button_radio` | yes/no, true/false, and other radio variants | Radio buttons styled as a button group |
 | `creatable_select_input` | select_record_* templates when creatable is enabled | Typeahead text input for creating new records |
 
+### Multi editable choices (`multi_editable_choices_{name}`)
+
+This field is a YAML text editor, and the value is stored as a text array. The editor accepts:
+
+- A mapping of `key: value` entries. Each entry becomes a choice.
+- A list of `[key, value]` pairs, such as `- [a, 1]`.
+- A list of single values, such as `- apple`. Each value is used as both key and value.
+
+```yaml
+apple: Apple
+banana: Banana
+```
+
+Numbers and booleans are stored as text, so `1` becomes `"1"` and `true` becomes `"true"`. Clearing the editor clears the field. Nested lists are not accepted.
+
+In report results, the value is shown as a bulleted list of `key: value` items.
+
+### Multi editable lists (`multi_editable_list_{name}`)
+
+This field is a plain textarea with one item per line. The value is stored as a text array, with one array entry for each line.
+
+```
+apple
+banana
+cherry
+```
+
+Each line becomes one entry, so the example above is stored as `["apple", "banana", "cherry"]`. A blank line in the middle of the text is stored as an empty entry. Spaces at the start or end of a line are kept. Blank lines at the end are dropped. Clearing the textarea clears the field.
+
+Entries are not split on commas, and the field is not a YAML editor, so `apple, banana` is stored as one entry. The `alt_options` setting is not used by this field.
+
+In report results, the value is shown as a bulleted list, one item for each entry.
+
+### JSON columns (`json` and `jsonb`)
+
+A `json` or `jsonb` column is edited as YAML text and stored as a Hash or Array. If you set `edit_as.field_type` for one of these columns, use `col_type_json` (or `col_type_jsonb`). The value `json` is not a recognised field type, so the YAML text is saved as a string instead of a Hash.
+
 ## `field_options` and `edit_as` Attribute Reference
 
 ### Select and Radio Field Options

@@ -55,6 +55,15 @@ RSpec.describe ReportResults::ReportsCommonResultCell do
       expect(YAML.safe_load(CGI.unescapeHTML(html[%r{<textarea[^>]*>(.*?)</textarea>}m, 1])))
         .to eq([{ 'name' => 'first' }, { 'name' => 'second' }])
     end
+
+    it 'shows the editor in a collapsed section, opened by a caret that targets it' do
+      html = build_cell({ 'name' => 'value' }).cell_content_for_yaml
+      target = html[/data-target="#([^"]+)"/, 1]
+
+      expect(target).to be_present
+      expect(html).to include(%(<div id="#{target}" class="collapse report-yaml__collapse">))
+      expect(html).to include('class="glyphicon glyphicon-triangle-right report-yaml__caret"')
+    end
   end
 
   describe '#html_tag for YAML' do
@@ -68,6 +77,57 @@ RSpec.describe ReportResults::ReportsCommonResultCell do
       classes.each do |cell_class|
         cell = cell_class.new(table_name, { 'name' => 'value' }, col_name, col_tag, 'yaml', selection_options)
         expect(cell.html_tag).to be_nil
+      end
+    end
+  end
+
+  describe '#cell_content_for_multi_editable_choices and #cell_content_for_multi_editable_list' do
+    let(:col_show_as) { 'multi_editable_choices' }
+
+    it 'shows each key and value pair as a list item in the form it is edited in' do
+      html = build_cell([%w[apple Apple], %w[banana Banana]]).cell_content_for_multi_editable_choices
+
+      expect(html.scan('<li class="report-list-items">apple: Apple</li>').length).to eq 1
+      expect(html).to include('<li class="report-list-items">banana: Banana</li>')
+    end
+
+    it 'escapes markup in the keys and values' do
+      html = build_cell([['<b>x</b>', 'y']]).cell_content_for_multi_editable_choices
+
+      expect(html).to include('&lt;b&gt;x&lt;/b&gt;: y')
+      expect(html).not_to include('<b>')
+    end
+
+    it 'shows a value that is not a list as escaped text' do
+      expect(build_cell({ 'a' => '<b>x</b>' }).cell_content_for_multi_editable_choices).not_to include('<b>')
+      expect(build_cell('one <i>two</i>').cell_content_for_multi_editable_list).to include('one &lt;i&gt;two')
+    end
+
+    it 'shows JSON text holding a list as list items' do
+      html = build_cell('[["apple","Apple"]]').cell_content_for_multi_editable_choices
+
+      expect(html).to include('<li class="report-list-items">apple: Apple</li>')
+    end
+
+    it 'shows each value of a multi editable list as a list item' do
+      html = build_cell(%w[one two]).cell_content_for_multi_editable_list
+
+      expect(html).to include('<li class="report-list-items">one</li>')
+      expect(html).to include('<li class="report-list-items">two</li>')
+    end
+
+    it 'maps both multi editable show_as values to the ul wrapper tag for table, list, and common cells' do
+      classes = [
+        described_class,
+        ReportResults::ReportsTableResultCell,
+        ReportResults::ReportsListResultCell
+      ]
+
+      %w[multi_editable_choices multi_editable_list].each do |show_as|
+        classes.each do |cell_class|
+          cell = cell_class.new(table_name, %w[one], col_name, col_tag, show_as, selection_options)
+          expect(cell.html_tag).to eq 'ul'
+        end
       end
     end
   end

@@ -106,7 +106,8 @@ RSpec.describe ReportResults::ReportsTableHelper, type: :helper do
       helper.instance_variable_set(:@show_as, {})
       helper.instance_variable_set(:@col_classes, {})
       helper.instance_variable_set(:@alt_column_header, {})
-      allow(helper).to receive(:selection_options_handler_for).and_return(double('selection_options'))
+      allow(helper).to receive(:selection_options_handler_for)
+        .and_return(double('selection_options', edit_as_field_type_for: nil))
     end
 
     after do

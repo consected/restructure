@@ -101,4 +101,16 @@ module CodemirrorEditorSupport
       }
     JS
   end
+
+  # Set the content of the CodeMirror editor for a labelled field, for forms with more than one editor.
+  # The textarea is hidden by CodeMirror, so it is found with visible: :all
+  # @param label [String] The label of the field, within the current scope
+  # @param value [String] The new content to set
+  def codemirror_set_field_value(label:, value:)
+    field = find_field(label, visible: :all)
+    page.execute_script(<<~JS, field, value)
+      arguments[0].CodeMirror.setValue(arguments[1]);
+      arguments[0].CodeMirror.save();
+    JS
+  end
 end

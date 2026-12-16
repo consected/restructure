@@ -349,7 +349,7 @@ _fpa.utils.html_entity_map = {
 
 _fpa.utils.escape_html = function (string) {
   return String(string).replace(/[&<>"']/g, function (s) {
-    return _fpa.html_entity_map[s];
+    return _fpa.utils.html_entity_map[s];
   });
 };
 

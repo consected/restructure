@@ -18,11 +18,12 @@ rescue StandardError
 end
 data ||= ''
 
-gs = String.yaml_dump(data) if data
+gs = data == '' ? '' : String.yaml_dump(data) # blank? would also blank a stored empty list, which must stay {}
 options = field_options_for(form_object_instance, field_name_sym)
 
 html_options = {
-  data: {attr_name: field_name_sym, object_name: form_object_item_type_us, code_editor_type: 'yaml'}, 
+  data: {attr_name: field_name_sym, object_name: form_object_item_type_us, code_editor_type: 'yaml',
+    codemirror_js: javascript_path('codemirror_sql'), codemirror_css: stylesheet_path('codemirror_sql')},
   class: "code-editor code-editor-yaml",
   value: gs
 }

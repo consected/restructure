@@ -222,7 +222,7 @@ describe 'report edit of reference data table with YAML json field', js: true, d
     expect(Admin::AdminActionLog.where.not(id: before_ids)).to be_empty
   end
 
-  it 'shows a YAML list containing markup as escaped JSON text in the row, not as HTML' do
+  it 'shows a YAML list containing markup as escaped YAML text in the row, not as HTML' do
     run_report
     open_edit_row(@log.id)
 
@@ -235,10 +235,12 @@ describe 'report edit of reference data table with YAML json field', js: true, d
 
     row_cell = find("tr#report-item-#{@log.id} td[data-col-type='new_value']")
     expect(row_cell).not_to have_css('b')
-    expect(JSON.parse(row_cell.text)).to eq(['<b>bold</b>', 'plain'])
+    row_cell.find('.report-yaml__caret').click
+    expect(row_cell).to have_css('.CodeMirror-line', text: '<b>bold</b>', wait: 10)
+    expect(row_cell).to have_css('.CodeMirror-line', text: '- plain')
   end
 
-  it 'shows the saved JSON value in the row after an edit, matching the rerun' do
+  it 'shows the saved YAML value in the row after an edit, matching the rerun' do
     run_report
     open_edit_row(@log.id)
 
@@ -251,11 +253,15 @@ describe 'report edit of reference data table with YAML json field', js: true, d
 
     stored = Admin::AdminActionLog.find(@log.id).new_value
     expect(stored).to eq('id' => 42, 'name' => 'Edited')
-    expect(JSON.parse(find("tr#report-item-#{@log.id} td[data-col-type='new_value']").text)).to eq(stored)
+    expect(saved_yaml_value("tr#report-item-#{@log.id} td[data-col-type='new_value']")).to eq(stored)
 
     visit report_url
     run_visited_report
-    rerun_cell = find("tr#report-item-#{@log.id} td[data-col-type='new_value']")
-    expect(JSON.parse(rerun_cell.text)).to eq(stored)
+    expect(saved_yaml_value("tr#report-item-#{@log.id} td[data-col-type='new_value']")).to eq(stored)
+  end
+
+  # The value shown in a report's YAML cell, read from its editor, which is inside a section that may be collapsed
+  def saved_yaml_value(cell_selector)
+    YAML.safe_load(find("#{cell_selector} textarea.report-yaml__editor", visible: :all).value)
   end
 end
