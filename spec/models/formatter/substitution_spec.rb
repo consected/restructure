@@ -62,6 +62,44 @@ RSpec.describe Formatter::Substitution, type: :model do
     end.to raise_error FphsException
   end
 
+  it 'omits otp_secret and encrypted_password from item and current user substitution data' do
+    item = Struct.new(:user, :user_id).new(@user, @user.id)
+    item_data = {}
+    Formatter::Substitution.setup_data_for_item_user(item_data, item)
+
+    current_user_data = { current_user_instance: @user }
+    Formatter::Substitution.setup_data_for_current_user(current_user_data, nil, nil)
+
+    [item_data[:item_user], current_user_data[:current_user]].each do |user_data|
+      expect(user_data.keys.map(&:to_s)).not_to include('otp_secret', 'encrypted_password')
+    end
+  end
+
+  it 'omits encrypted_password and otp_secret when a user is used as the substitution item' do
+    data = Formatter::Substitution.setup_data(@user)
+
+    expect(data.keys.map(&:to_s)).not_to include('encrypted_password', 'otp_secret')
+  end
+
+  it 'does not decrypt or warn about a disabled user otp_secret during substitution setup' do
+    @user.update!(disabled: true, current_admin: @admin)
+    User.connection.execute("UPDATE users SET otp_secret = 'not-a-valid-cipher' WHERE id = #{@user.id}")
+    @user.reload
+    allow(Rails.logger).to receive(:warn)
+
+    item_data = {}
+    item = Struct.new(:user, :user_id).new(@user, @user.id)
+    current_user_data = { current_user_instance: @user }
+
+    expect do
+      Formatter::Substitution.setup_data_for_item_user(item_data, item)
+      Formatter::Substitution.setup_data_for_current_user(current_user_data, nil, nil)
+    end.not_to raise_error
+
+    expect(@user.otp_secret_decryption_failed?).to be false
+    expect(Rails.logger).not_to have_received(:warn)
+  end
+
   it 'substitutes from object variables and attributes' do
     let_user_create :player_contacts
     create_item
