@@ -260,7 +260,7 @@ module Messaging
       self.ignore_no_recipients ||= ignore_no_recipients
       self.for_item ||= for_item
       self.on_complete_config ||= on_complete_config
-      self.batch_user ||= alt_batch_user
+      self.batch_user = alt_batch_user if alt_batch_user
 
       # Check if recipient records have been set in the recipient_data (typically from SaveTriggers::Notify)
       # If not, we just have a list of emails or phones
