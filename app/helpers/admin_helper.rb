@@ -190,4 +190,12 @@ module AdminHelper
       '<span class="val-unchecked"><span class="hidden">0</span></span>'.html_safe
     end
   end
+
+  # 2FA set-up status for admin lists. Shows a warning icon when a stored secret cannot be decrypted.
+  def index_list_item_otp_status(list_item)
+    return index_list_item_boolean_field(list_item.otp_secret_set?) unless list_item.otp_secret_corrupt?
+
+    '<span class="glyphicon glyphicon-warning-sign text-danger" title="Stored 2FA secret cannot be decrypted">' \
+      '<span class="hidden">2</span></span>'.html_safe
+  end
 end

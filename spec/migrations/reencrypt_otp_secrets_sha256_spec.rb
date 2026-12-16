@@ -25,7 +25,7 @@ RSpec.describe ReencryptOtpSecretsSha256 do
   def sha1_encrypted?(record)
     ActiveRecord::Encryption.with_encryption_context(key_provider: legacy_sha1_key_provider) do
       record.reload
-      record.otp_secret
+      record.otp_secret_for_authentication
       !record.otp_secret_decryption_failed?
     end
   end
@@ -72,6 +72,22 @@ RSpec.describe ReencryptOtpSecretsSha256 do
     @admin.reload
     expect(@admin.otp_secret).to eq('JBSWY3DPEHPK3PXP')
     expect(sha1_encrypted?(@admin)).to be false
+  end
+
+  # Disabled accounts must still be re-encrypted, even though otp_secret returns nil for them.
+  it 're-encrypts a legacy SHA1 otp_secret for a disabled user' do
+    disabled_user, = create_user
+    ActiveRecord::Encryption.with_encryption_context(key_provider: legacy_sha1_key_provider) do
+      disabled_user.otp_secret = 'JBSWY3DPEHPK3PXP'
+      disabled_user.save!(validate: false)
+    end
+    disabled_user.update_column(:disabled, true)
+    expect(sha1_encrypted?(disabled_user)).to be true
+
+    described_class.new.up
+
+    expect(sha1_encrypted?(disabled_user)).to be false
+    expect(disabled_user.reload.otp_secret_for_authentication).to eq('JBSWY3DPEHPK3PXP')
   end
 
   it 'leaves a blank otp_secret untouched' do

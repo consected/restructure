@@ -111,7 +111,7 @@ describe 'user sign in process for users that can self register', js: true, driv
     expect(page).to have_selector('input[type="submit"]:not([disabled])', visible: true)
 
     within '#new_user' do
-      fill_in 'Two-Factor Authentication Code', with: @d_user.current_otp
+      fill_in 'Two-Factor Authentication Code', with: ROTP::TOTP.new(@d_user.otp_secret_for_authentication).now
       click_button 'Log in'
     end
 
