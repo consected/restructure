@@ -21,7 +21,8 @@ class ReencryptOtpSecretsSha256 < ActiveRecord::Migration[8.0]
         # Re-fetch and lock the row so a concurrent otp_secret reset (e.g. reset_two_factor_auth)
         # can't be overwritten by the stale value read here.
         locked = klass.lock.find(record.id)
-        secret = locked.otp_secret # transparently decrypts via SHA256, or the SHA1 previous scheme
+        # Explicit read: otp_secret returns nil for disabled accounts, but they must still be re-encrypted
+        secret = locked.otp_secret_for_authentication # transparently decrypts via SHA256, or the SHA1 previous scheme
 
         if locked.otp_secret_decryption_failed?
           skipped_corrupt += 1

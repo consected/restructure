@@ -8,6 +8,7 @@
 #   - block login via active_for_authentication? returning false
 #   - report :otp_secret_invalid as the inactive_message
 #   - allow admin recovery via reset_two_factor_auth
+#   - avoid decrypting disabled users' secrets during routine reads, serialization and duplication
 #
 # Related issue: consected/restructure#1226
 
@@ -50,6 +51,161 @@ RSpec.describe User, 'OTP secret decryption handling' do
     it 'returns :otp_secret_invalid from inactive_message' do
       @user.otp_secret # trigger the read
       expect(@user.inactive_message).to eq(:otp_secret_invalid)
+    end
+  end
+
+  describe 'when an enabled user has a corrupted otp_secret' do
+    before :each do
+      User.connection.execute("UPDATE users SET otp_secret = 'not-a-valid-cipher' WHERE id = #{@user.id}")
+      @user.reload
+    end
+
+    it 'reports the stored secret as corrupt for the admin list, without logging or setting the flag' do
+      allow(Rails.logger).to receive(:warn)
+
+      expect(@user.otp_secret_corrupt?).to be true
+      expect(@user.otp_secret_decryption_failed?).to be false
+      expect(Rails.logger).not_to have_received(:warn)
+    end
+
+    it 'warns once with a backtrace and can be duplicated without raising' do
+      warnings = []
+      allow(Rails.logger).to receive(:warn) { |&block| warnings << block.call }
+
+      expect(@user.otp_secret).to be_nil
+      expect(@user.otp_secret).to be_nil
+      expect { @user.dup }.not_to raise_error
+
+      expect(warnings.size).to eq(1)
+      expect(warnings.first).to include('Decryption', 'standard_authentication_safe_otp.rb')
+    end
+  end
+
+  describe 'when a disabled user has a corrupted otp_secret' do
+    before :each do
+      @user.update!(disabled: true, current_admin: @admin)
+      User.connection.execute("UPDATE users SET otp_secret = 'not-a-valid-cipher' WHERE id = #{@user.id}")
+      @user.reload
+    end
+
+    it 'does not report a corrupt secret for a disabled user' do
+      expect(@user.otp_secret_corrupt?).to be false
+    end
+
+    it 'reads, serializes, inspects, duplicates and authenticates without decrypting or warning' do
+      allow(Rails.logger).to receive(:warn)
+
+      expect(@user.otp_secret).to be_nil
+      expect(@user.attributes['otp_secret']).to be_nil
+      expect(@user[:otp_secret]).to be_nil
+      expect(@user.read_attribute(:otp_secret)).to be_nil
+      expect { @user.as_json }.not_to raise_error
+      expect { @user.inspect }.not_to raise_error
+      expect { @user.dup }.not_to raise_error
+      expect(@user.active_for_authentication?).to be false
+      expect(@user.inactive_message).to eq(:account_has_been_disabled)
+      expect(@user.otp_secret_set?).to be false
+
+      expect(@user.otp_secret_decryption_failed?).to be false
+      expect(Rails.logger).not_to have_received(:warn)
+    end
+
+    it 'can have 2FA reset while still disabled' do
+      allow(User).to receive(:two_factor_auth_disabled).and_return(false)
+
+      @user.current_admin = @admin
+      @user.reset_two_factor_auth
+      @user.save!
+      @user.reload
+
+      expect(@user.disabled).to be true
+      expect(@user.otp_secret_for_authentication).to be_present
+      expect(@user.otp_secret_decryption_failed?).to be false
+    end
+
+    it 'can be re-enabled and have 2FA reset in one save' do
+      allow(User).to receive(:two_factor_auth_disabled).and_return(false)
+
+      @user.disabled = false
+      @user.current_admin = @admin
+      @user.reset_two_factor_auth
+      @user.save!
+      @user.reload
+
+      expect(@user.disabled).to be false
+      expect(@user.otp_secret).to be_present
+      expect(@user.otp_secret_decryption_failed?).to be false
+    end
+  end
+
+  describe 'disabled user with a valid otp_secret' do
+    before :each do
+      @user.current_admin = @admin
+      @user.otp_secret = User.generate_otp_secret
+      @user.save!
+      @user.disable!
+    end
+
+    it 'still validates a correct one-time code so the account disabled message applies' do
+      code = ROTP::TOTP.new(@user.otp_secret_for_authentication).now
+
+      expect(@user.validate_and_consume_otp!(code)).to be_truthy
+      expect(@user.inactive_message).to eq(:account_has_been_disabled)
+    end
+  end
+
+  describe 'partial selects that omit the disabled and otp_secret columns' do
+    it 'can still read attributes and duplicate the record' do
+      partial = User.select(:id, :email).find(@user.id)
+
+      expect { partial.attributes }.not_to raise_error
+      expect { partial.dup }.not_to raise_error
+    end
+  end
+
+  describe 'serializing a user with a valid otp_secret' do
+    before :each do
+      @user.current_admin = @admin
+      @user.otp_secret = User.generate_otp_secret
+      @user.save!
+      @user.reload
+    end
+
+    it 'never includes the secret in as_json, even with force_except' do
+      expect(@user.as_json).not_to have_key('otp_secret')
+      expect(@user.serializable_hash(force_except: [])).not_to have_key('otp_secret')
+    end
+
+    it 'still reports the secret as set for an enabled user' do
+      expect(@user.otp_secret_set?).to be true
+    end
+
+    it 'reports the secret as not set for a disabled user, even when one is stored' do
+      @user.disable!
+
+      expect(@user.otp_secret_set?).to be false
+    end
+
+    it 'does not call the otp_secret reader while serializing' do
+      expect(@user).not_to receive(:otp_secret)
+
+      @user.as_json
+    end
+
+    it 'reads the secret for an enabled user under symbol and string keys' do
+      expect(@user[:otp_secret]).to eq(@user.otp_secret_for_authentication)
+      expect(@user['otp_secret']).to eq(@user.otp_secret_for_authentication)
+    end
+  end
+
+  describe 'duplicating a user with a valid otp_secret' do
+    it 'keeps the stored secret on the copy' do
+      @user.current_admin = @admin
+      @user.otp_secret = User.generate_otp_secret
+      @user.save!
+      @user.reload
+
+      expect(@user.dup.otp_secret).to eq(@user.otp_secret)
     end
   end
 

@@ -64,11 +64,13 @@ describe 'Admin edit user with corrupt OTP secret - issue #1226', js: true, driv
     first('input[type="submit"]').click
   end
 
-  it 'shows the corrupt-OTP user in the list without crashing' do
+  it 'shows the corrupt-OTP user in the list with a warning icon' do
     visit_manage_users_page
 
     # The index must render without 500 error and include the user row
     expect(page).to have_css('td', text: @test_user_email)
+    user_row = find('td', text: @test_user_email).ancestor('tr')
+    expect(user_row).to have_css('.glyphicon-warning-sign')
   end
 
   it 'allows admin to reset 2FA for a user with a corrupt OTP secret' do

@@ -233,7 +233,7 @@ module Formatter
 
       d = d.first if d.respond_to? :where
       orig_item = d
-      d = d.attributes if d.respond_to? :attributes
+      d = record_attributes(d) if d.respond_to? :attributes
       d[:original_item] ||= orig_item if d.is_a?(Hash)
 
       # Handle formatting directives, following the ::
@@ -331,7 +331,7 @@ module Formatter
         data = item.dup
       elsif item
         item = item.first if item.respond_to? :where
-        data = item.attributes.dup if item.respond_to?(:attributes)
+        data = record_attributes(item) if item.respond_to?(:attributes)
         data ||= {}
         data[:original_item] = item
         data[:alt_item] = alt_item
@@ -457,7 +457,7 @@ module Formatter
 
     # if the item has its own referenced item (much like an activity log might), then get it
     def self.setup_data_for_referenced_item(data, item)
-      data[:item] = item.item.attributes.dup if item.respond_to?(:item) && item.item.respond_to?(:attributes)
+      data[:item] = record_attributes(item.item) if item.respond_to?(:item) && item.item.respond_to?(:attributes)
     end
 
     # setup data from created_by_user on item
@@ -489,12 +489,22 @@ module Formatter
       # Associations are evaluated as needed in the data substitution, to avoid slowing everything down
     end
 
+    # Attributes for substitution. User and Admin records never expose their OTP secret
+    # or password hash to templates.
+    def self.record_attributes(record)
+      attrs = record.attributes
+      return attrs unless record.is_a?(User) || record.is_a?(Admin)
+
+      attrs.except('otp_secret', 'encrypted_password')
+    end
+
     # setup data for item user_id
     def self.setup_data_for_item_user(data, item)
       iu = item.user if item.respond_to?(:user) && item.respond_to?(:user_id)
       return unless iu.is_a? User
 
-      data[:item_user] = iu.attributes.dup
+      # Excludes secrets so otp_secret and the password hash never reach template data
+      data[:item_user] = record_attributes(iu)
       data[:user_email] = iu.email
       data[:user_preference] = iu.user_preference&.attributes&.dup
       data[:user_contact_info] = iu.contact_info&.attributes&.dup || Users::ContactInfo.new.attributes
@@ -544,7 +554,8 @@ module Formatter
 
       # Preserve an existing User instance, and avoid overwriting an explicit User or hash in :current_user
       data[:current_user_instance] = cu unless data[:current_user_instance].is_a?(User)
-      data[:current_user] ||= cu.attributes.dup
+      # Excludes secrets so otp_secret and the password hash never reach template data
+      data[:current_user] ||= record_attributes(cu)
       data[:current_user_email] ||= cu.email
       data[:user_email] ||= cu.email
       data[:current_user_preference] ||= cu.user_preference&.attributes&.dup
