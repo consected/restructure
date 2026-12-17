@@ -11,6 +11,16 @@ module Messaging
 
     after_save :delete_job, if: -> { queue == 'delete' }
 
+    # @return [Hash] queue counts and jobs locked without a failure
+    def self.summary
+      {
+        queue_length: count,
+        failed_count: all_failed.count,
+        pending_count: where(failed_at: nil, locked_at: nil).count,
+        locked_not_failed_jobs: where.not(locked_at: nil).where(failed_at: nil)
+      }
+    end
+
     #
     # Restart all the failed jobs in the current scope
     # @return [Integer] - number of jobs restarted

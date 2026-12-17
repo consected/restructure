@@ -1,5 +1,17 @@
 <div class="container-fluid admin-head-blocks panel panel-default">
+  <%= render partial: 'job_reviews_actions' %>
   <div class="row">
-    <%= render partial: 'job_reviews_actions' %>
+    <div class="col-md-12 admin-head-block job-review-summary">
+      <h4>Queue Summary</h4>
+      <p>Queue length: <%= job_summary[:queue_length] %></p>
+      <p>Failed: <%= job_summary[:failed_count] %></p>
+      <p>Pending: <%= job_summary[:pending_count] %></p>
+      <h5>Locked jobs (not failed)</h5>
+      <ul class="job-review-summary__locked-jobs">
+        <% job_summary[:locked_not_failed_jobs].each do |job| %>
+          <li><%= link_to job.id, admin_job_reviews_path(filter: { id: job.id }) %></li>
+        <% end %>
+      </ul>
+    </div>
   </div>
 </div>
