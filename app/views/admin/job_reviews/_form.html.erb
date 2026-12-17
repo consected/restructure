@@ -1,0 +1,7 @@
+<%= render partial: 'admin/common_templates/form' %>
+<% if object_instance.failed? %>
+  <%= button_to 'rerun job',
+                rerun_admin_job_review_path(object_instance, filter: filter_params),
+                method: :post,
+                class: 'btn btn-primary' %>
+<% end %>
