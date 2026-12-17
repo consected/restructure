@@ -29,4 +29,15 @@ RSpec.describe 'JavaScript app namespace paths' do
 
     expect(violations).to be_empty, "Unprefixed app-scoped paths found:\n#{violations.join("\n")}"
   end
+
+  it 'gets unscoped paths from the server instead of maintaining a hard-coded list' do
+    app_paths_source = Rails.root.join('app/assets/javascripts/app/_fpa_app_paths.js').read
+
+    expect(app_paths_source).to include('_fpa.state.app_type_unscoped_paths')
+    expect(app_paths_source).not_to include('app_type_unscoped_prefixes')
+    expect(app_paths_source).not_to include('app_type_unscoped_pattern')
+    expect(app_paths_source).not_to include('/csp-violation-report-endpoint')
+    expect(app_paths_source).not_to include('/child_error_reporter')
+    expect(app_paths_source).not_to include('/pages/version')
+  end
 end

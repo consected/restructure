@@ -112,9 +112,7 @@ module AppTypeNamespaceSpecSupport
   end
 
   def unscoped_namespace_path?(path)
-    AppTypeNamespaceMiddleware::UNSCOPED_ROUTE_PREFIXES.any? do |prefix|
-      path == prefix || path.start_with?("#{prefix}/")
-    end || path == '/pages/version'
+    AppTypeNamespaceMiddleware.unscoped_path?(path)
   end
 end
 

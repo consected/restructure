@@ -8,23 +8,39 @@ class AppTypeNamespaceMiddleware
   # These endpoints are deliberately unscoped: they serve framework/authentication
   # plumbing or shared resources rather than an app-type-specific user page.
   UNSCOPED_ROUTE_PREFIXES = %w[
-    /admin /admins /users /mfa /assets /packs /client_logs
-    /csp-violation-report-endpoint /health /healthz /ready /live /up
-    /favicon.ico /favicon.png /icon.png /icon.svg /robots.txt /child_error_reporter
-    /sounds /app_specific /fonts /images /restructure-logo.svg
+    /admin /admins /users /mfa /assets /client_logs
+    /csp-violation-report-endpoint /child_error_reporter
+    /favicon.png /icon.png /icon.svg /restructure-logo.svg /robots.txt
+    /sounds /fonts /app_specific
   ].freeze
 
-  # Static files served from public/, including the generated handlebars-<env> template bundles
-  UNSCOPED_PATH_PATTERN = %r{\A/handlebars-[^/]+(/|\z)}
+  # Static template bundles and the shared version endpoint are app-independent.
+  UNSCOPED_PATH_PATTERNS = [
+    %r{\A/handlebars-[^/]+(/|\z)},
+    %r{\A/pages/version(\.\w+)?\z}
+  ].freeze
 
   # @param path [String] a path without any app type namespace
   # @return [Boolean] true if the path is deliberately not app type specific
   def self.unscoped_path?(path)
     path = path.to_s.split(/[?#]/, 2).first.to_s
     UNSCOPED_ROUTE_PREFIXES.any? { |prefix| path == prefix || path.start_with?("#{prefix}/") } ||
-      UNSCOPED_PATH_PATTERN.match?(path) ||
-      # This shared application-version endpoint refreshes a session and is app-independent.
-      path == '/pages/version'
+      UNSCOPED_PATH_PATTERNS.any? { |pattern| pattern.match?(path) }
+  end
+
+  # @return [Hash] browser configuration for app-independent paths
+  def self.unscoped_client_config
+    {
+      'prefixes' => UNSCOPED_ROUTE_PREFIXES,
+      'patterns' => UNSCOPED_PATH_PATTERNS.map { |pattern| javascript_regex_source(pattern) }
+    }
+  end
+
+  # Convert anchored Ruby regular expressions to strict JavaScript RegExp sources.
+  # @param pattern [Regexp]
+  # @return [String]
+  def self.javascript_regex_source(pattern)
+    pattern.source.gsub('\\A') { '^' }.gsub('\\z') { '$(?![\\s\\S])' }
   end
 
   # Build an app-type namespace using a percent-encoded single path segment.

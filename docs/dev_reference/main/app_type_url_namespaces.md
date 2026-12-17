@@ -29,15 +29,20 @@ at the same time. The `users.app_type_id` column is no longer the "current app" 
 | `use_app_type=` on a UI HTML request | Persisted, then redirected into the namespace (unless `no_redirect`) |
 | `use_app_type=` on an API (token) request | Ignored |
 
-Requests that are not app specific are not namespaced and are not enforced: `/admin*`, `/users*`
-(Devise), `/mfa*`, `/assets`, `/packs`, `/client_logs`, CSP violation reports, health endpoints,
-`/pages/version` and unprefixed template requests. See `AppTypeNamespaceMiddleware::UNSCOPED_ROUTE_PREFIXES`.
+Requests that are not app specific are not namespaced and are not enforced. The authoritative
+prefixes and path patterns are `AppTypeNamespaceMiddleware::UNSCOPED_ROUTE_PREFIXES` and
+`AppTypeNamespaceMiddleware::UNSCOPED_PATH_PATTERNS`. This server-side configuration covers
+admin and authentication routes, shared assets and report endpoints, `/pages/version` (including
+format suffixes), and generated `handlebars-<env>` template bundles.
 A validated namespaced destination is preserved through sign-in and OTP.
 
 ## Front end
 
 `_fpa_app_paths.js` provides `_fpa.app_path(path)`, `_fpa.app_relative_path(path)` and
 `_fpa.current_app_namespace()`. Use `_fpa.app_path` for any absolute app path built in JavaScript.
+The shared setup partial sends the server's unscoped-path configuration to the browser on both
+signed-out and signed-in pages; the JavaScript reads it at call time and does not maintain a
+duplicate list. Without the configuration, client paths are treated as app-scoped.
 Delegated click/mousedown/contextmenu handlers, render-time form normalisation and an AJAX prefilter
 cover content the code does not build (Handlebars templates, page layouts, report links). A Jasmine
 guard fails on new unprefixed literal app paths.

@@ -7,14 +7,28 @@
  */
 describe('app namespace paths', function () {
   var originalPath;
+  var originalUnscopedPaths;
 
   beforeEach(function () {
     originalPath = window.location.pathname + window.location.search + window.location.hash;
+    originalUnscopedPaths = _fpa.state.app_type_unscoped_paths;
+    _fpa.state.app_type_unscoped_paths = {
+      prefixes: ['/admin', '/users', '/favicon.png'],
+      patterns: [
+        '^/handlebars-[^/]+(/|$(?![\\s\\S]))',
+        '^/pages/version(\\.\\w+)?$(?![\\s\\S])'
+      ]
+    };
     window.history.pushState({}, '', '/app_types/study-info/masters/search');
   });
 
   afterEach(function () {
     window.history.pushState({}, '', originalPath);
+    if (originalUnscopedPaths === undefined) {
+      delete _fpa.state.app_type_unscoped_paths;
+    } else {
+      _fpa.state.app_type_unscoped_paths = originalUnscopedPaths;
+    }
   });
 
   it('reads the namespace from the current pathname', function () {
@@ -54,26 +68,51 @@ describe('app namespace paths', function () {
     });
   });
 
-  it('leaves shared endpoints unprefixed', function () {
+  it('uses the server-provided prefixes and patterns for unscoped paths', function () {
     [
       '/admin/users',
-      '/admins/sign_in',
       '/users/sign_in',
+      '/favicon.png',
+      '/pages/version.json',
+      '/handlebars-test/gen-abc123/templates/x.js'
+    ].forEach(function (path) {
+      expect(_fpa.app_path(path)).toBe(path);
+    });
+  });
+
+  it('prefixes formerly duplicated or removed paths when not in the server configuration', function () {
+    [
+      '/admins/sign_in',
       '/mfa/step1.json',
       '/assets/application.js',
       '/packs/application.js',
       '/client_logs',
       '/csp-violation-report-endpoint',
-      '/healthz',
-      '/pages/version.json',
+      '/health',
       '/favicon.ico',
       '/sounds/session-warning-beep.wav',
-      '/handlebars-test/gen-abc123/templates/x.js',
       '/robots.txt',
       '/child_error_reporter'
     ].forEach(function (path) {
-      expect(_fpa.app_path(path)).toBe(path);
+      expect(_fpa.app_path(path)).toBe('/app_types/study-info' + path);
     });
+  });
+
+  it('prefixes every absolute path without a server configuration and does not throw', function () {
+    delete _fpa.state.app_type_unscoped_paths;
+
+    [
+      '/users/sign_in',
+      '/pages/version.json',
+      '/handlebars-test/templates/x.js',
+      '/reports/summary'
+    ].forEach(function (path) {
+      expect(_fpa.app_path(path)).toBe('/app_types/study-info' + path);
+    });
+  });
+
+  it('uses strict end anchors matching the server paths', function () {
+    expect(_fpa.app_path('/pages/version\n')).toBe('/app_types/study-info/pages/version\n');
   });
 
   it('strips only the current namespace from paths being inspected', function () {
