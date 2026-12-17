@@ -1,33 +1,36 @@
 var app_type_namespace_pattern = /^\/app_types\/[^/]+(?=\/|$)/;
-var app_type_unscoped_prefixes = [
-  '/admin',
-  '/admins',
-  '/users',
-  '/mfa',
-  '/assets',
-  '/packs',
-  '/client_logs',
-  '/csp-violation-report-endpoint',
-  '/health',
-  '/healthz',
-  '/ready',
-  '/live',
-  '/up',
-  '/favicon.ico',
-  '/robots.txt',
-  '/child_error_reporter',
-  '/favicon.png',
-  '/icon.png',
-  '/icon.svg',
-  '/sounds',
-  '/app_specific',
-  '/fonts',
-  '/images',
-  '/restructure-logo.svg',
-  '/pages/version'
-];
-// Generated handlebars-<env> template bundles are static files in public/
-var app_type_unscoped_pattern = /^\/handlebars-[^/]+(\/|$)/;
+var app_type_unscoped_matcher = (function () {
+  var cached_config = null;
+  var cached_patterns = [];
+
+  return function (path) {
+    var config = _fpa.state && _fpa.state.app_type_unscoped_paths;
+    if (!config || typeof config !== 'object') return false;
+
+    if (config !== cached_config) {
+      cached_config = config;
+      cached_patterns = [];
+      (Array.isArray(config.patterns) ? config.patterns : []).forEach(function (source) {
+        if (typeof source !== 'string') return;
+        try {
+          cached_patterns.push(new RegExp(source));
+        } catch (_error) {
+          // Ignore invalid client configuration rather than breaking navigation.
+        }
+      });
+    }
+
+    var prefixes = Array.isArray(config.prefixes) ? config.prefixes : [];
+    var matches_prefix = prefixes.some(function (prefix) {
+      return typeof prefix === 'string' &&
+        (path === prefix || path.indexOf(prefix + '/') === 0);
+    });
+
+    return matches_prefix || cached_patterns.some(function (pattern) {
+      return pattern.test(path);
+    });
+  };
+}());
 
 _fpa.current_app_namespace = function () {
   var match = app_type_namespace_pattern.exec(window.location.pathname || '');
@@ -54,12 +57,7 @@ _fpa.app_path = function (path) {
   }
 
   var path_only = path_to_rewrite.split(/[?#]/, 1)[0];
-  var is_unscoped = app_type_unscoped_prefixes.some(function (prefix) {
-    return path_only === prefix ||
-      path_only.indexOf(prefix + '/') === 0 ||
-      (prefix === '/pages/version' && path_only.indexOf(prefix + '.') === 0);
-  });
-  if (is_unscoped || app_type_unscoped_pattern.test(path_only) || app_type_namespace_pattern.test(path_only)) return path;
+  if (app_type_unscoped_matcher(path_only) || app_type_namespace_pattern.test(path_only)) return path;
 
   if (absolute_url) {
     absolute_url.pathname = current_namespace + absolute_url.pathname;
