@@ -66,6 +66,28 @@ RSpec.describe 'ExtraOptionConfigs::Comments', type: :model do
       expect(@dm.table_comments[:table]).to eq 'Test table'
     end
 
+    # Issue #676: single quotes in a caption are escaped by doubling inside a YAML single-quoted
+    # scalar. The caption must come through _comments fields intact, with the rest of the config.
+    it 'keeps single-quoted captions with apostrophes and backslashes intact in _comments fields' do
+      @dm.update!(options: <<~'YAML')
+        _comments:
+          table: 'Dynamicmodel: Rc Femfl Cif Rc'
+          fields:
+            hear_about_wives_group: 'Which wives''/partners''/mothers'' group? '
+            backslash_note: 'Use \d for digits'
+        _data_dictionary:
+          study: rcfemfl
+        default:
+          label: Test
+      YAML
+      @dm.reload
+      @dm.option_configs force: true
+
+      expect(@dm.table_comments[:table]).to eq 'Dynamicmodel: Rc Femfl Cif Rc'
+      expect(@dm.table_comments[:fields][:hear_about_wives_group]).to eq "Which wives'/partners'/mothers' group? "
+      expect(@dm.table_comments[:fields][:backslash_note]).to eq 'Use \d for digits'
+    end
+
     it 'enriches fields from caption_before and labels' do
       @dm.update!(options: <<~YAML)
         _comments:
