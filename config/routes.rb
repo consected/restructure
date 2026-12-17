@@ -190,6 +190,7 @@ Rails.application.routes.draw do
 
   get 'pages/home' => 'pages#home'
   get 'pages/app_home' => 'pages#app_home'
+  get '/admin/home', to: 'pages#admin_home', as: 'admin_home'
   resources :pages, only: %i[index show] do
     member do
       get :template

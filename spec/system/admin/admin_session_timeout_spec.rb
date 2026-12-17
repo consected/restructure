@@ -103,9 +103,10 @@ describe 'admin session timeout via shared authentication gate', js: true, drive
 
   # PagesController#index (the root path) renders the admin panel when current_admin
   # is present, or redirects to masters search when only current_user remains.
+  # The admin index is served at /admin/home. A timed-out admin is redirected to sign in instead.
   def admin_area_reachable?
-    visit '/'
-    current_path == '/'
+    visit '/admin/home'
+    current_path == '/admin/home'
   end
 
   it 'keeps the admin session alive across AdminTimeout when only shared XHR keep-alive requests occur' do

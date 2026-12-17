@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # These unit specs verify that app-type URL prefixes become Rack SCRIPT_NAME values
-# without changing the route path, while explicitly unscoped routes remain unscoped.
+# without changing the route path, while namespaced requests to unscoped paths fail closed.
 require 'rails_helper'
 
 RSpec.describe AppTypeNamespaceMiddleware do
@@ -50,18 +50,56 @@ RSpec.describe AppTypeNamespaceMiddleware do
     expect(env['PATH_INFO']).to eq('/masters')
   end
 
-  it 'leaves shared admin, authentication, asset and application paths unscoped' do
-    ['/app_types/study/admin/users', '/app_types/study/users/sign_in',
-     '/app_types/study/mfa/step1.json', '/app_types/study/client_logs',
-     '/app_types/study/csp-violation-report-endpoint', '/app_types/study/assets/application.js',
-     '/app_types/study/pages/version', '/app_types/study/pages/version.json',
-     '/app_types/study/handlebars-test/gen-abc123/templates/x.js', '/app_types/study/sounds/session-warning-beep.wav'].each do |path|
-      env = Rack::MockRequest.env_for(path)
+  it 'rejects namespaced requests to every unscoped route and pattern without calling the app' do
+    unscoped_paths = described_class::UNSCOPED_ROUTE_PREFIXES.map do |prefix|
+      "#{prefix}/namespace-rejection-check"
+    end
+    unscoped_paths.push(
+      '/admin/home',
+      '/handlebars-test/gen-abc123/templates/x.js',
+      '/pages/version',
+      '/pages/version.json'
+    )
 
-      described_class.new(app).call(env)
+    expect(app).not_to receive(:call)
 
+    unscoped_paths.each do |unscoped_path|
+      original_path = "/app_types/study/#{unscoped_path.delete_prefix('/')}"
+      env = Rack::MockRequest.env_for(original_path)
+      env['restructure.app_type_original_path'] = 'preserve-this-path'
+      env['restructure.app_type_original_query'] = 'preserve-this-query'
+      response = described_class.new(app).call(env)
+
+      expect(response.first).to eq(404), original_path
+      expect(response[1]['Content-Type']).to eq('text/plain')
+      expect(response.last.join).to eq('Not Found'), original_path
+      expect(env['PATH_INFO']).to eq(original_path)
       expect(env['SCRIPT_NAME']).to eq('')
-      expect(env['PATH_INFO']).to eq(path.delete_prefix('/app_types/study'))
+      expect(env['restructure.app_type_original_path']).to eq('preserve-this-path')
+      expect(env['restructure.app_type_original_query']).to eq('preserve-this-query')
+      expect(env['restructure.app_type_ref']).to be_nil
+    end
+  end
+
+  it 'passes unprefixed unscoped paths through unchanged' do
+    unscoped_paths = described_class::UNSCOPED_ROUTE_PREFIXES.map do |prefix|
+      "#{prefix}/namespace-rejection-check"
+    end
+    unscoped_paths.push(
+      '/admin/home',
+      '/handlebars-test/gen-abc123/templates/x.js',
+      '/pages/version',
+      '/pages/version.json'
+    )
+
+    unscoped_paths.each do |path|
+      env = Rack::MockRequest.env_for(path)
+      response = described_class.new(app).call(env)
+
+      expect(response.first).to eq(200), path
+      expect(response.last).to eq([path])
+      expect(env['PATH_INFO']).to eq(path)
+      expect(env['SCRIPT_NAME']).to eq('')
       expect(env['restructure.app_type_ref']).to be_nil
     end
   end

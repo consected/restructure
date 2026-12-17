@@ -4,6 +4,10 @@ class PagesController < ApplicationController
   before_action :authenticate_user_or_admin!
   include AppTypeChange
 
+  prepend_before_action :redirect_admin_root_to_home, only: :index
+  skip_before_action :setup_current_app_type, only: :admin_home
+  before_action :authenticate_admin!, only: :admin_home
+
   #
   # Will redirect to the home page specified in the logo_link (which may cause a change in app type)
   # If logo_link is not set it will redirect to the root path.
@@ -43,6 +47,10 @@ class PagesController < ApplicationController
       redirect_to namespaced_app_path(home_url)
       return
     end
+    redirect_to_admin_panel
+  end
+
+  def admin_home
     redirect_to_admin_panel
   end
 
@@ -103,6 +111,18 @@ class PagesController < ApplicationController
 
   def ignore_temp_password_for
     %w[show template]
+  end
+
+  def redirect_admin_root_to_home
+    return unless current_admin
+
+    redirect_to unprefixed_admin_home_path
+  end
+
+  def unprefixed_admin_home_path
+    return admin_home_path unless request.env.key?('restructure.app_type_base_script_name')
+
+    admin_home_path(script_name: request.env['restructure.app_type_base_script_name'])
   end
 
   def redirect_to_admin_panel

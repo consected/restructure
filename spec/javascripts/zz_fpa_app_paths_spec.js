@@ -70,6 +70,7 @@ describe('app namespace paths', function () {
 
   it('uses the server-provided prefixes and patterns for unscoped paths', function () {
     [
+      '/admin/home',
       '/admin/users',
       '/users/sign_in',
       '/favicon.png',

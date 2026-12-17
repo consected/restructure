@@ -3,7 +3,7 @@
 # PagesController Spec
 #
 # Tests for the PagesController actions:
-# - Admin page: renders the admin index page
+# - Admin page: renders the admin index from the unprefixed admin-home action
 # - User page: redirects to search page
 # - Template action (issue #1004 - AC10, issue #63):
 #   - Returns 304 Not Modified when ETag matches (If-None-Match header)
@@ -26,8 +26,8 @@ RSpec.describe PagesController, type: :controller do
 
     before_each_login_admin
 
-    it 'shows the admin menu page' do
-      get :index, params: {}
+    it 'renders the admin menu page from admin home' do
+      get :admin_home, params: {}
       expect(response).to have_http_status :success
       expect(response).to render_template 'pages/index'
     end
