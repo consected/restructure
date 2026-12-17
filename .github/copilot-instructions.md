@@ -23,13 +23,13 @@
 
 **Before running any commands in the terminal**
 
-1. **Avoid the use of environment variables inline** - use prefer the use of `app-scripts` instead
-2. **Always wait for commands to complete before proceeding** - for long-running commands (such as rspec tests), don't poll - call the `get_terminal_output` once so you can be notified automatically when the command exits
-3. **Never redirect scripts stdout or stderr to /dev/null or /tmp**
-4. If creating long text files (e.g., PR body, issue body), **write them directly to a temporary or session file** rather than using command line tools that may escape characters or truncate output
+1. **Always run terminal commands that require `rbenv`, `nvm`, etc from the project root directory**
+2. **Avoid the use of environment variables inline** - use prefer the use of `app-scripts` instead
+3. **Always wait for commands to complete before proceeding** - for long-running commands (such as rspec tests), don't poll - call the `get_terminal_output` once so you can be notified automatically when the command exits
+4. **Never redirect scripts stdout or stderr to /dev/null or /tmp**
+5. If creating long text files (e.g., PR body, issue body), **write them directly to a temporary or session file** rather than using command line tools that may escape characters or truncate output
 
-NOTE: It is no longer necessary to source the workspace directly using:`source app-scripts/source-workspace-env.sh`
-
+NOTE: It should be unecessary to source the workspace directly using:`source app-scripts/source-workspace-env.sh`. If you get unexpected results running `rbenv` shim commands (such as `ruby --version`), diagnose with `which bundle`. If this doesn't return the equivalent of `${HOME}\.rbenv/shims/bundle` it will be necessary to run `source app-scripts/source-workspace-env.sh` before all new commands.
 
 `app-scripts/headless_rspec.sh` and `app-scripts/not_headless_rspec.sh` automatically run `app-scripts/check_rspec_processes.sh` and refuse to start (exit 1) if another RSpec process is using this workspace with the same `TEST_ENV_SET` and `TEST_ENV_NUMBER`; do not call the check separately for them. Before any direct `bundle exec rspec` call, run `app-scripts/check_rspec_processes.sh` and do not start the new run if it exits with status 1; inspect the reported workspace, PID, and test-environment values first.
 
