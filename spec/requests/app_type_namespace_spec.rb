@@ -190,6 +190,16 @@ RSpec.describe 'app type namespace', type: :request, app_type_namespace: false d
     expect(response).to redirect_to(namespaced_path(@stored_app_type, '/masters/search'))
   end
 
+  # HEAD is a safe method that is routed like GET, so it must not be treated as a write
+  it 'redirects an unprefixed HEAD like a GET instead of rejecting it as a write' do
+    sign_in @user
+
+    head '/masters/search'
+
+    expect(response).to have_http_status(:found)
+    expect(response).to redirect_to(namespaced_path(@stored_app_type, '/masters/search'))
+  end
+
   it 'redirects and serves spaced app type names using an encoded namespace segment' do
     app_type = create_spaced_app_type
     @user.persist_app_type!(app_type.id)

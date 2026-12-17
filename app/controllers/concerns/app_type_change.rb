@@ -43,10 +43,8 @@ module AppTypeChange
     ApiTokenHeaderAuth.api_token_authentication_present?(request)
   end
 
-  # Session, CSP, template, assets, administration, authentication, MFA and health
-  # requests are deliberately unscoped; they do not represent an app-type page.
-  # Most are outside AppTypeChange entirely. Shared admin help links and the Pages endpoints
-  # and admin landing page also need to remain outside app type enforcement.
+  # Shared admin help, app-specific templates, and the version endpoint are the only
+  # requests that bypass app-type enforcement here.
   def namespace_exempt_request?
     return true if controller_name == 'help' && current_admin &&
                    (params[:library].blank? || params[:library] == 'admin_reference')
@@ -65,8 +63,6 @@ module AppTypeChange
     end
 
     return true if controller_name == 'pages' && action_name == 'show' && params[:id] == 'version'
-    return true if current_admin && controller_name == 'pages' &&
-                   action_name.in?(%w[index home app_home]) && params[:use_app_type].blank?
 
     false
   end
@@ -98,7 +94,7 @@ module AppTypeChange
   def handled_missing_app_type_namespace
     return if request.env['restructure.app_type_ref'].present?
 
-    if request.get?
+    if request.get? || request.head?
       app_type = default_available_app_type
       return handled_user_has_no_app_types unless app_type
 

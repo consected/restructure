@@ -38,7 +38,16 @@ prefixes and path patterns are `AppTypeNamespaceMiddleware::UNSCOPED_ROUTE_PREFI
 `AppTypeNamespaceMiddleware::UNSCOPED_PATH_PATTERNS`. This server-side configuration covers
 admin and authentication routes, shared assets and report endpoints, `/pages/version` (including
 format suffixes), and generated `handlebars-<env>` template bundles.
-A validated namespaced destination is preserved through sign-in and OTP.
+A request that includes an app namespace before any of these unscoped paths returns `404 Not Found`
+directly from the middleware; the prefix is never stripped and the Rails app is not called.
+Unprefixed requests to those paths continue to work. A validated namespaced destination is
+preserved through sign-in and OTP.
+
+The admin home is `/admin/home`. The root path still redirects signed-in admins there, including
+when an admin is also signed in as a user. Admin pages are always unprefixed and use the matching
+user's stored `users.app_type_id` as their app context. As a result, the admin panel follows the
+last explicit app-type switch rather than the namespace of the user tab that opened it; this
+cross-tab effect applies only to admin pages. Admin/user sign-in matching is tracked in #1664.
 
 ## Front end
 
@@ -66,6 +75,10 @@ server {
     proxy_pass http://restructure;
   }
 
+  location /admin/ {
+    proxy_pass http://restructure;
+  }
+
   location / {
     proxy_pass http://restructure;
   }
@@ -74,6 +87,8 @@ server {
 
 Because the UI always uses the namespace for the effective app type, the location rules apply to
 the app actually in use. Use the app type name form, which is the canonical URL.
+Admin interface URLs are always unprefixed, so NGINX `location /admin` rules now see every admin
+URL. Namespaced attempts to reach admin routes return 404 rather than bypassing those rules.
 
 ## Emailed and generated links
 

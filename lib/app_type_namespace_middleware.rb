@@ -60,18 +60,16 @@ class AppTypeNamespaceMiddleware
     match = APP_TYPE_PREFIX.match(path_info)
     return @app.call(env) unless match
 
-    env['restructure.app_type_original_query'] = env['QUERY_STRING'].to_s
     app_type_ref = Rack::Utils.unescape_path(match[1])
     namespace = self.class.namespace_for(app_type_ref)
     remainder = path_info[match[0].length..]
     remainder = '/' if remainder.blank?
 
     if self.class.unscoped_path?(remainder)
-      env['restructure.app_type_original_path'] = path_info
-      env['PATH_INFO'] = remainder
-      return @app.call(env)
+      return [404, { 'Content-Type' => 'text/plain', 'Content-Length' => '9' }, ['Not Found']]
     end
 
+    env['restructure.app_type_original_query'] = env['QUERY_STRING'].to_s
     base_script_name = env['SCRIPT_NAME'].to_s
     env['restructure.app_type_original_path'] = "#{namespace}#{remainder}"
     env['restructure.app_type_base_script_name'] = base_script_name
