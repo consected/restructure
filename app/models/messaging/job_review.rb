@@ -31,11 +31,17 @@ module Messaging
       jobs.each do |job|
         next unless job.failed?
 
-        job.update! attempts: 0, failed_at: nil, locked_at: nil, last_error: nil, locked_by: nil
+        job.rerun!
         res += 1
       end
 
       res
+    end
+
+    # Reset a failed job so delayed_job can pick it up again.
+    # @return [true]
+    def rerun!
+      update! attempts: 0, failed_at: nil, locked_at: nil, last_error: nil, locked_by: nil
     end
 
     #
