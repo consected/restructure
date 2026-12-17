@@ -40,6 +40,8 @@ NOTE: It should be unecessary to source the workspace directly using:`source app
 - Add a label `WIP` to the GitHub issue, to indicate to others that this is being worked on.
 - Commit messages should be short (1 line) and clear, typically starting with one of the past tense verbs (Added, Fixed, Changed, Removed, Refactored, Updated) and ending with a suffix like ` - fixes #123` or ` - resolves #123` to reference related issues.
 - Issue comments are only required if they help to correct the original description. Do not add unnecessary "comment clutter", e.g an issue comment `Opened PR #<nnn> to address this issue.`
+- Where possible correctly use `&&` guards to avoid command chaining having undesired effects.
+- Avoid stash and checkout risks: if a file has no local changes, running `git stash push ...; ... ; git stash pop` has the effect that `git stash push` saves nothing, but `git stash pop` still runs and pops whatever is on the top of the stash stack. That could be an unrelated stash. Similar unguarded `git checkout ...` commands can overwrite with unexpected files. Check `git stash list` or `git status` first avoids this. 
 
 ### Creating a Pull Request
 
