@@ -289,6 +289,78 @@ RSpec.describe TrackersController, type: :controller do
     end
   end
 
+  # Issue #1686 follow-up: the trackers view is DISTINCT ON (master_id, protocol_id), so a lookup
+  # by its computed id ("trackers"."id" = $1) makes Postgres sort all of tracker_history per request.
+  # These examples check that single tracker show, edit and update requests do not do that lookup.
+  describe 'single tracker lookups by id' do
+    before_each_login_user
+
+    def view_id_lookups(&request)
+      statements = []
+      subscriber = lambda do |_name, _started, _finished, _unique_id, payload|
+        statements << payload[:sql]
+      end
+      ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record', &request)
+      statements.select do |sql|
+        where_clause = sql[/WHERE .*/m].to_s
+        where_clause.match?(/"trackers"\."id" = (\$\d+|\d+)/) && !where_clause.include?('"master_id"')
+      end
+    end
+
+    it 'shows a tracker without looking it up in the trackers view by id' do
+      create_item
+
+      lookups = view_id_lookups { get :show, params: { id: item_id, master_id: @master_id } }
+
+      expect(response).to have_http_status(200)
+      expect(lookups).to be_empty
+    end
+
+    it 'edits a tracker without looking it up in the trackers view by id' do
+      create_item
+
+      lookups = view_id_lookups { get :edit, params: { id: item_id, master_id: @master_id } }
+
+      expect(response).to have_http_status(200)
+      expect(lookups).to be_empty
+    end
+
+    it 'updates a tracker without looking it up in the trackers view by id' do
+      create_item
+
+      lookups = view_id_lookups do
+        put :update, params: { id: item_id, object_symbol => put_valid_attribs || valid_attributes, master_id: @master_id }
+      end
+
+      expect(response).to have_http_status(200)
+      expect(lookups).to be_empty
+    end
+    it 'does not show a tracker through a different master' do
+      create_item
+      other_master = create_master
+
+      expect { get :show, params: { id: item_id, master_id: other_master.id } }
+        .to raise_error(ActiveRecord::RecordNotFound)
+    end
+
+    it 'does not edit a tracker through a different master' do
+      create_item
+      other_master = create_master
+
+      expect { get :edit, params: { id: item_id, master_id: other_master.id } }
+        .to raise_error(ActiveRecord::RecordNotFound)
+    end
+
+    it 'does not update a tracker through a different master' do
+      create_item
+      other_master = create_master
+
+      expect do
+        put :update, params: { id: item_id, object_symbol => valid_attributes, master_id: other_master.id }
+      end.to raise_error(ActiveRecord::RecordNotFound)
+    end
+  end
+
   describe 'DELETE #destroy' do
     before_each_login_user
     it 'never destroys the requested item' do

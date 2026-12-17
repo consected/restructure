@@ -77,6 +77,12 @@ class TrackersController < UserBaseController
 
   private
 
+  # Trackers are only looked up within the master in the URL. The trackers view is filtered by
+  # master_id (a DISTINCT ON key), so this avoids a lookup by its computed id.
+  def lookup_scope
+    Tracker.where(master_id: params[:master_id])
+  end
+
   #
   # Set additional attributes from params
   # Specifically we set up @item instance based on the record_type and record_id params.

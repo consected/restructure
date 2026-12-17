@@ -31,6 +31,14 @@
 #   ORDER BY event_date::date DESC NULLS LAST, tracker_history.id DESC
 # This ensures the ordering rule exists in exactly one place.
 # See: https://github.com/consected/restructure/issues/941
+#
+# Performance: always look up trackers scoped by master, using either:
+#   master.trackers.find(id)  or  master.trackers.find_by(id:)
+#   Tracker.where(master_id:, id:).take
+# The trackers view is DISTINCT ON (master_id, protocol_id). Conditions on master_id and protocol_id can be
+# pushed into the view, so they use the tracker_history indexes. A condition on the view's id (tracker_id)
+# cannot be pushed down, so Postgres reads and deduplicates every row of tracker_history on every lookup (issue #1686).
+# Avoid unscoped lookups by id alone, such as Tracker.find(id), Tracker.find_by(id:) and Tracker.where(id:).
 class Tracker < UserBase
   # Explicitly set primary key since Rails can't auto-detect it from a view
   self.primary_key = 'id'
@@ -70,6 +78,45 @@ class Tracker < UserBase
 
   def self.category
     :subjects
+  end
+
+  # Lookups by id must include a master_id condition (see the header comment). Without one, Postgres
+  # cannot push the id condition into the view. Raise in test and development so this is caught early,
+  # and log a warning in production rather than failing the request.
+  class << self
+    %i[find find_by find_by! where].each do |method_name|
+      define_method(method_name) do |*args, &block|
+        reject_unscoped_id_lookup!(method_name, args)
+        super(*args, &block)
+      end
+    end
+
+    def reject_unscoped_id_lookup!(method_name, args)
+      conditions = args.last.is_a?(Hash) ? args.last.stringify_keys : {}
+      return unless method_name == :find || conditions.key?('id')
+      return if conditions.key?('master_id') || all.where_clause.to_h.key?('master_id')
+
+      msg = "Tracker.#{method_name} looks up by id without a master_id condition (issue #1686). " \
+            'Use master.trackers or Tracker.where(master_id:, ...) instead.'
+      raise ArgumentError, msg unless Rails.env.production?
+
+      Rails.logger.warn msg
+    end
+  end
+
+  # Reload using master_id, so the lookup never runs against the view by id alone
+  def reload(options = nil)
+    self.class.connection_pool.clear_query_cache
+
+    relation = self.class.unscoped { self.class.where(master_id:) }
+    relation = relation.lock(options[:lock]) if options&.[](:lock)
+    fresh = relation.find(id)
+
+    @attributes = fresh.instance_variable_get(:@attributes)
+    @association_cache = {}
+    @new_record = false
+    @previously_new_record = false
+    self
   end
 
   # Check whether a tracker record with the same protocol already exists for this master

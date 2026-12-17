@@ -43,13 +43,8 @@ class TrackerHistoriesController < UserBaseController
   private
 
     def set_parent_item
-      if params[:tracker_id].blank?
-        @tracker = nil
-        @master = Master.find(params[:master_id])
-      else
-        @tracker = Tracker.find(params[:tracker_id])
-        @master = @tracker.master
-      end
+      @master = Master.find(params[:master_id])
+      @tracker = @master.trackers.find(params[:tracker_id]) if params[:tracker_id].present?
     end
 
     def secure_params

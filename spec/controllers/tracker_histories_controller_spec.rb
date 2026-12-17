@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 # Specs for TrackerHistoriesController - verifies the JSON payload returned
-# by the index action, including the `initial_filter_*` keys added for the
-# tracker history panel filter feature (consected/restructure issue #1074).
+# by the index action, including tracker-specific history queries and the
+# `initial_filter_*` keys added for the tracker history panel filter feature
+# (consected/restructure issues #1074 and #1686).
 
 require 'rails_helper'
 
@@ -169,6 +170,92 @@ RSpec.describe TrackerHistoriesController, type: :controller do
         # Verify the first entry from the ordered list is not included
         returned_ids = tracker_histories.map { |th| th['id'] }
         expect(returned_ids).not_to include(first_entry_id)
+      end
+
+      it 'queries tracker histories without reading the trackers view and skips the newest entry' do
+        master = create_master
+
+        protocol = Classification::Protocol.create!(name: "Test Protocol #{rand(100_000)}", current_admin: @admin)
+        sub_process = protocol.sub_processes.create!(name: "Test Sub Process #{rand(100_000)}",
+                                                     disabled: false,
+                                                     current_admin: @admin)
+
+        tracker = master.trackers.create!(
+          protocol_id: protocol.id,
+          sub_process_id: sub_process.id,
+          event_date: 4.days.ago.beginning_of_day,
+          notes: 'Oldest entry'
+        )
+        tracker.update!(event_date: 3.days.ago.beginning_of_day, notes: 'Older entry')
+        tracker.update!(event_date: 2.days.ago.beginning_of_day, notes: 'Middle entry')
+        tracker.update!(event_date: 1.day.ago.beginning_of_day, notes: 'Newest entry')
+
+        other_protocol = Classification::Protocol.create!(name: "Other Protocol #{rand(100_000)}",
+                                                          current_admin: @admin)
+        other_sub_process = other_protocol.sub_processes.create!(name: "Other Sub Process #{rand(100_000)}",
+                                                                 disabled: false,
+                                                                 current_admin: @admin)
+        master.trackers.create!(
+          protocol_id: other_protocol.id,
+          sub_process_id: other_sub_process.id,
+          event_date: Time.current,
+          notes: 'Another tracker'
+        )
+
+        sql_statements = []
+        subscriber = lambda do |_name, _started, _finished, _unique_id, payload|
+          sql_statements << payload[:sql]
+        end
+
+        histories = nil
+        skipped_histories = nil
+        ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') do
+          get :index, params: { master_id: master.id, tracker_id: tracker.id }
+          histories = response.parsed_body.fetch('tracker_histories')
+
+          get :index, params: { master_id: master.id, tracker_id: tracker.id, skip_last: 'true' }
+          skipped_histories = response.parsed_body.fetch('tracker_histories')
+        end
+
+        view_id_only = sql_statements.select do |sql|
+          where_clause = sql[/WHERE .*/m].to_s
+          where_clause.match?(/"trackers"\."id" = (\$\d+|\d+)/) && !where_clause.include?('"master_id"')
+        end
+        expect(view_id_only).to be_empty
+        expect(histories.pluck('notes')).to eq(
+          ['Newest entry', 'Middle entry', 'Older entry', 'Oldest entry']
+        )
+        expect(skipped_histories.pluck('notes')).to eq(
+          ['Middle entry', 'Older entry', 'Oldest entry']
+        )
+      end
+
+      it 'does not return a tracker history through a different master' do
+        master = create_master
+        other_master = create_master
+
+        protocol = Classification::Protocol.create!(name: "Test Protocol #{rand(100_000)}", current_admin: @admin)
+        sub_process = protocol.sub_processes.create!(name: "Test Sub Process #{rand(100_000)}",
+                                                     disabled: false,
+                                                     current_admin: @admin)
+        tracker = master.trackers.create!(
+          protocol_id: protocol.id,
+          sub_process_id: sub_process.id,
+          event_date: 1.day.ago,
+          notes: 'Tracker for another master'
+        )
+
+        expect do
+          get :index, params: { master_id: other_master.id, tracker_id: tracker.id }
+        end.to raise_error(ActiveRecord::RecordNotFound)
+      end
+
+      it 'returns not found for an unknown tracker' do
+        master = create_master
+
+        expect do
+          get :index, params: { master_id: master.id, tracker_id: 999_999_999 }
+        end.to raise_error(ActiveRecord::RecordNotFound)
       end
     end
 

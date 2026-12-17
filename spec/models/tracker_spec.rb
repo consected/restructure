@@ -225,6 +225,47 @@ RSpec.describe Tracker, type: :model do
   # association carried eager_load values (from TrackerHandler default_scope
   # and the has_many lambda), causing an Arel::Attribute object to leak into
   # the generated SQL.  The memoization guard also had a falsy-zero bug.
+  # Issue #1686: lookups by the trackers view's id must be scoped to a master (see the class header)
+  describe 'lookups by id' do
+    def view_id_only_lookups(&)
+      statements = []
+      subscriber = ->(*, payload) { statements << payload[:sql] }
+      ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record', &)
+      statements.select do |sql|
+        where_clause = sql[/WHERE .*/m].to_s
+        where_clause.match?(/"trackers"\."id" = (\$\d+|\d+)/) && where_clause.exclude?('"master_id"')
+      end
+    end
+
+    it 'reloads a tracker without looking it up in the view by id' do
+      expect(view_id_only_lookups { @tracker.reload }).to be_empty
+    end
+
+    it 'rejects find, find_by and where by id without a master' do
+      expect { Tracker.find(@tracker.id) }.to raise_error(ArgumentError, /master_id/)
+      expect { Tracker.find_by(id: @tracker.id) }.to raise_error(ArgumentError, /master_id/)
+      expect { Tracker.where(id: @tracker.id) }.to raise_error(ArgumentError, /master_id/)
+    end
+
+    it 'allows id lookups scoped to a master' do
+      expect(@master.trackers.find(@tracker.id)).to eq @tracker
+      expect(Tracker.find_by(master_id: @master.id, id: @tracker.id)).to eq @tracker
+      expect(Tracker.where(master_id: @master.id, id: @tracker.id)).to contain_exactly(@tracker)
+    end
+
+    it 'has no app or lib code that looks up trackers by id without a master on the same line' do
+      offending = Dir['{app,lib}/**/*.rb'].flat_map do |file|
+        File.readlines(file).each_with_index.filter_map do |line, index|
+          next unless line.match?(/\bTracker\.(find|find_by!?|where)\(/)
+          next if line.include?('master_id') || line.lstrip.start_with?('#')
+
+          "#{file}:#{index + 1}"
+        end
+      end
+      expect(offending).to be_empty, "Tracker lookups without master_id: #{offending.join(', ')}"
+    end
+  end
+
   describe 'Master#trackers_length' do
     it 'returns the correct count when the association is not preloaded' do
       master = create_master
