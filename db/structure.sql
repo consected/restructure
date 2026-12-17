@@ -12531,8 +12531,8 @@ CREATE TABLE ml_app.user_action_logs (
     app_type_id integer,
     master_id integer,
     item_type character varying,
-    item_id integer,
-    index_action_ids integer[],
+    item_id bigint,
+    index_action_ids bigint[],
     action character varying,
     url character varying,
     created_at timestamp without time zone NOT NULL,
@@ -23435,6 +23435,7 @@ ALTER TABLE ONLY ref_data.redcap_data_dictionary_history
 SET search_path TO ml_app,ref_data;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261217100000'),
 ('20261117101500'),
 ('20261027120000'),
 ('20260827122800'),

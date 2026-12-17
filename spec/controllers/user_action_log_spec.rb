@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# Test the user action log functionality by exercising the AddressesController
+# Test user action logging from controller requests and preserve bigint tracker IDs.
 
 RSpec.describe AddressesController, type: :controller do
   include AddressSupport
@@ -39,5 +39,22 @@ RSpec.describe AddressesController, type: :controller do
     expect(res.app_type_id).to eq @user.app_type_id
     expect(res.created_at).to be_between(t0, DateTime.now)
     expect(res.action).to eq 'show'
+  end
+
+  it 'persists tracker IDs larger than a 32-bit integer in item_id and index_action_ids' do
+    tracker_id = 105_114_000_121
+    index_tracker_ids = [tracker_id, 105_114_000_004]
+
+    log = Admin::UserActionLog.create!(
+      user_id: @user.id,
+      app_type_id: @user.app_type_id,
+      item_type: 'trackers',
+      item_id: tracker_id,
+      index_action_ids: index_tracker_ids
+    )
+
+    persisted_log = Admin::UserActionLog.find(log.id)
+    expect(persisted_log.item_id).to eq(tracker_id)
+    expect(persisted_log.index_action_ids).to eq(index_tracker_ids)
   end
 end
