@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# These tests verify that NFS processing retains the effective app type on a
+# container file user for later pipeline jobs without changing the saved user.
 require 'rails_helper'
 require 'securerandom'
 
@@ -8,9 +10,33 @@ RSpec.describe NfsStore::Process::ProcessHandler, type: :model do
   include ModelSupport
   include NfsStoreSupport
   include DicomSupport
+  include ActiveJob::TestHelper
 
   def default_role
     'file1'
+  end
+
+  def set_user_to_non_default_app_type
+    app_type = create_app_type name: 'apptype_test_nfs_job_next', label: 'apptype_test_nfs_job_next'
+    enable_user_app_access app_type.name, @user
+    @user.update!(app_type_id: app_type.id, current_admin: @admin)
+    app_type
+  end
+
+  def perform_deidentify_and_capture_next_job_args(stored_file, in_app_type_id)
+    next_job_args = nil
+    allow(NfsStore::Process::DicomMetadataJob).to receive(:perform_later).and_wrap_original do |perform_later, *args|
+      next_job_args = args
+      perform_later.call(*args)
+    end
+
+    NfsStore::Process::DicomDeidentifyJob.perform_now(
+      stored_file,
+      in_app_type_id,
+      @activity_log,
+      use_pipeline: { user_file_actions: 're_identify' }
+    )
+    next_job_args
   end
 
   before :example do
@@ -397,6 +423,57 @@ RSpec.describe NfsStore::Process::ProcessHandler, type: :model do
 
       expect { handler.clear_processing_flags }.not_to raise_error
       expect(File.exist?(flag_path_accessible)).to be false
+    end
+  end
+
+  describe 'NFS job app type context' do
+    it 'keeps the default app type on the container file user without changing the persisted user' do
+      stored_file = upload_file('app-type-context.dcm', File.read(dicom_file_path('000001.dcm'))).stored_file
+      app_type = set_user_to_non_default_app_type
+      stored_file = stored_file.class.find(stored_file.id)
+      persisted_app_type_id = User.find(@user.id).read_attribute(:app_type_id)
+
+      job = NfsStore::Process::DicomDeidentifyJob.new
+      result_user = job.setup_container_file_current_user(stored_file, app_type.id) { |user| user }
+
+      expect(result_user).to eq(stored_file.current_user)
+      default_app_type_id = NfsStore::Process::ProcessHandler.default_app_type_id
+      expect(stored_file.current_user.app_type_id).to(
+        eq(default_app_type_id),
+        "Expected default app type id #{default_app_type_id}, got #{stored_file.current_user.app_type_id}"
+      )
+      expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(persisted_app_type_id)
+      expect(User.find(@user.id).app_type_id).to eq(app_type.id)
+
+      returned_user_without_block = job.setup_container_file_current_user(stored_file, app_type.id)
+      expect(returned_user_without_block).to eq(stored_file.current_user)
+    end
+
+    it 'passes the default app type to the next job after a real perform_now' do
+      stored_file = upload_file('app-type-pipeline.dcm', File.read(dicom_file_path('000001.dcm'))).stored_file
+      app_type = set_user_to_non_default_app_type
+      stored_file = stored_file.class.find(stored_file.id)
+
+      next_job_args = perform_deidentify_and_capture_next_job_args(stored_file, app_type.id)
+
+      expect(next_job_args).to be_present, 'Expected the DICOM metadata job to be enqueued'
+      expect(next_job_args[1]).to eq(NfsStore::Process::ProcessHandler.default_app_type_id),
+                                  "Expected next job app type id #{NfsStore::Process::ProcessHandler.default_app_type_id}, " \
+                                  "got #{next_job_args[1]}"
+    end
+
+    it 'passes the batch user app type to the next job when the file user is disabled' do
+      stored_file = upload_file('disabled-app-type-pipeline.dcm', File.read(dicom_file_path('000001.dcm'))).stored_file
+      set_user_to_non_default_app_type
+      stored_file = stored_file.class.find(stored_file.id)
+      @user.update!(disabled: true, current_admin: @admin)
+      stored_file = stored_file.class.find(stored_file.id)
+      in_app_type_id = @app_type.id
+
+      next_job_args = perform_deidentify_and_capture_next_job_args(stored_file, in_app_type_id)
+
+      expect(next_job_args).to be_present, 'Expected the DICOM metadata job to be enqueued'
+      expect(next_job_args[1]).to eq(in_app_type_id)
     end
   end
 end

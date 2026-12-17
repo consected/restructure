@@ -17,6 +17,10 @@ at the same time. The `users.app_type_id` column is no longer the "current app" 
 - Background jobs and in-request writers (for example `User.use_batch_user`) set `effective_app_type_id`
   rather than saving the column.
 
+Set `FPHS_LOG_USER_APP_TYPE_CHANGES=true` to log persisted changes to `users.app_type_id`, including
+the user id, old and new values, and up to five application call frames. This diagnostic is disabled
+by default.
+
 ## Request behavior
 
 | Request | Result |

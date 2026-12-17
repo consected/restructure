@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# These specs cover DICOM processing and verify that its NFS user app-type context
+# remains in memory for subsequent processing without changing the saved user.
 require 'rails_helper'
 require 'securerandom'
 
@@ -224,12 +226,10 @@ RSpec.describe NfsStore::Process::DicomDeidentifyJob, type: :model do
     expect(file_metadata.keys).not_to include "Patient's Age"
   end
 
-  # Tests the fix for issue #887: When processing files, if a user's app_type_id differs from the
-  # default NFS store app_type_id, the job temporarily updates it to the default during processing
-  # to prevent UI breakage, then restores it to the original value after processing completes.
-  # This is handled by setup_container_file_current_user which uses a block with ensure to guarantee
-  # the restoration happens even if errors occur.
-  it 'temporarily updates user app_type_id during processing when it differs from default_app_type_id' do
+  # A persisted user can change app types after a file is created. Processing must keep the
+  # container file's current user in the default NFS app type for later jobs without changing the
+  # user's saved app type or the separate user instance used by the UI.
+  it 'keeps the container file user in the default app type when the persisted app type differs' do
     # Setup: Create non-default app type and upload test file
     app_type_2 = create_app_type name: 'apptype_test_nfs_non_default', label: 'apptype_test_nfs_non_default'
     enable_user_app_access app_type_2.name, @user
@@ -271,12 +271,12 @@ RSpec.describe NfsStore::Process::DicomDeidentifyJob, type: :model do
     # Perform job with non-default app_type_id
     dij.perform(sf, app_type_2.id)
 
-    # Verify transactional app_type_id behavior:
-    # - during processing the user context is normalised to the default app type (in memory only)
-    # - after processing the in-memory value is restored (no DB write occurred at any point)
+    # Verify the NFS app type remains on the container file's user while the separate user context
+    # and persisted profile remain unchanged.
     expect(app_type_id_during_processing).to eq(Settings.nfs_store_default_app_type_id)
-    expect(@user.app_type_id).to eq(app_type_2.id)       # in-memory restore happened
-    expect(@user.reload.app_type_id).to eq(app_type_2.id) # DB was never touched
+    expect(sf.current_user.app_type_id).to eq(Settings.nfs_store_default_app_type_id)
+    expect(@user.app_type_id).to eq(app_type_2.id)
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(app_type_2.id)
 
     # Reset user to original app_type_id for file verification
     @user.update!(app_type_id: original_app_type_id, current_admin: @admin)
