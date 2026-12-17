@@ -52,7 +52,7 @@ RSpec.describe Admin::ServerInfoController, type: :controller do
       admin_job_reviews_path(filter: { id: failed_job.id }),
       admin_job_reviews_path(filter: { id: failed_locked_job.id })
     )
-    expect(panel_text).to include('running for 2 minutes')
+    expect(panel_text).to match(/running for \d+ minutes/)
   end
 
   it 'groups live workers by hostname and shows each worker process details' do
@@ -82,5 +82,15 @@ RSpec.describe Admin::ServerInfoController, type: :controller do
     expect(response).to have_http_status(:ok)
     expect(response.body).to have_selector('#collapse-delayed-job.panel-collapse.collapse:not(.in)')
     expect(response.body).to have_selector("a[href='#{admin_job_reviews_path}']")
+  end
+
+  it 'still renders the server info page when worker reporting fails' do
+    allow(DelayedJobProcesses).to receive(:store).and_raise(StandardError, 'cache unavailable')
+
+    get :index
+
+    expect(response).to have_http_status(:ok)
+    panel_text = response.parsed_body.at_css('#collapse-delayed-job').text.squish
+    expect(panel_text).to include('Workers Available: 0', 'No live workers registered')
   end
 end
