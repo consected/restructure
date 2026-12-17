@@ -1,5 +1,10 @@
 <div class="container-fluid admin-head-blocks panel panel-default">
   <div class="row">
     <%= render partial: 'job_reviews_actions' %>
+    <div class="col-md-12 admin-head-block">
+      <%= link_to 'locked and not failed jobs',
+                  admin_job_reviews_path(filter: { locked: 'true', failed: 'false' }),
+                  class: 'btn btn-default' %>
+    </div>
   </div>
 </div>
