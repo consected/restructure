@@ -2,7 +2,7 @@
 <%
   val = form_object_instance.attributes[field_name]
   if val.is_a?(Time)
-    val = val.strftime('%l:%M%P')
+    val = Formatter::Time.format(val, current_user: current_user, show_timezone: false)
   end
   
   options = field_options_for(form_object_instance, field_name_sym)
@@ -15,7 +15,7 @@
   end
 
   if default
-    options[:value] = Formatter::TagFormatter.new.time_ignore_zone(nil, default)
+    options[:value] = Formatter::Time.format(default, current_user: current_user, show_timezone: false)
   end
   
 %>
