@@ -572,7 +572,7 @@ module Dynamic
     # @return [Array{String}] strings representing the list of fields
     def field_list_array(for_attrib: nil)
       for_attrib ||= field_list
-      for_attrib.split(/[,\s]+/).map(&:strip).compact if for_attrib
+      for_attrib.split(/[,\s]+/).map(&:strip).reject(&:empty?) if for_attrib
     end
 
     #

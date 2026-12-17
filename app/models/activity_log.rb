@@ -11,6 +11,7 @@ class ActivityLog < ActiveRecord::Base
   before_validation :prevent_item_type_change, on: :update
   before_validation :clean_types
   before_validation :set_table_name
+  before_validation :refresh_option_configs_for_validation
   validates :name, presence: { scope: :active, message: "can't be blank" }
   validates :item_type, presence: { scope: :active, message: "can't be blank" }
   validates :table_name, presence: { scope: :active, message: "can't be blank" }
@@ -18,6 +19,7 @@ class ActivityLog < ActiveRecord::Base
   validate :item_type_exists
   validate :check_item_type_and_rec_type
   validate :name_ok
+  validate :validate_field_names
   default_scope -> { order 'disabled asc nulls last' }
 
   after_save :handle_placeholder_fields
@@ -741,6 +743,33 @@ class ActivityLog < ActiveRecord::Base
     else
       true
     end
+  end
+
+  # Adds errors for invalid names in the view and blank log field lists, and in fields defined by extra log
+  # types. The table name is checked by the shared validate_table_name.
+  def validate_field_names
+    validate_field_name_list(:field_list, field_list)
+    validate_field_name_list(:blank_log_field_list, blank_log_field_list)
+    validate_names(:extra_log_types, extra_log_type_field_names)
+  end
+
+  # Fields defined by extra log types. Disabled definitions are not checked. Errors reading the options are
+  # reported by the options validation, so they are skipped here.
+  def extra_log_type_field_names
+    return [] if disabled?
+
+    OptionConfigs::ActivityLogOptions.fields_for_all_in(self)
+  rescue FphsException
+    []
+  end
+
+  # Re-parse the options before validation when they have changed, or the definition is being re-enabled.
+  # The memoized option configs otherwise keep the fields from a previous parse.
+  def refresh_option_configs_for_validation
+    return if disabled?
+    return unless will_save_change_to_attribute?(self.class.option_configs_attr) || will_save_change_to_disabled?
+
+    option_configs(force: true)
   end
 
   # Callback method specific to regenerating models

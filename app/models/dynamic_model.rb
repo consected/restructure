@@ -12,7 +12,9 @@ class DynamicModel < ActiveRecord::Base
 
   default_scope -> { order disabled: :asc, category: :asc, position: :asc, updated_at: :desc }
 
-  validate :table_name_ok
+  validates :table_name, presence: { message: "can't be blank" }
+  validate :validate_table_name
+  validate :validate_field_names
   validate :foreign_key_type_compatible
   validate :view_handler_master_foreign_key_compatible
   before_save :set_field_list_from_table
@@ -464,11 +466,30 @@ class DynamicModel < ActiveRecord::Base
     routes.disable_clear_and_finalize = false
   end
 
-  def table_name_ok
+  # Overrides the shared validate_table_name, adding the digit-after-underscore restriction used for
+  # class and resource names. Adds errors rather than returning a result.
+  def validate_table_name
+    return true if table_name.blank?
+
+    unless dynamic_name_format_valid?(table_name)
+      add_dynamic_name_format_error(:table_name, table_name)
+      return
+    end
+
     if table_name.index(/_[0-9]/)
       errors.add :name, 'must not contain numbers preceded by an underscore.'
     else
       true
+    end
+  end
+
+  # Adds errors for invalid names in field_list. When no field_list is set, the names of the fields copied
+  # from the table are checked instead, since they become the implementation fields.
+  def validate_field_names
+    if field_list.blank?
+      validate_names(:field_list, default_field_list_array)
+    else
+      validate_field_name_list(:field_list, field_list)
     end
   end
 
