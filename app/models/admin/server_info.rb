@@ -115,6 +115,25 @@ class Admin::ServerInfo
     'not available'
   end
 
+  # Summarizes delayed jobs and the currently registered worker processes.
+  # @return [Hash] counts, active locked jobs, and workers grouped by hostname
+  def delayed_job_summary
+    jobs = Delayed::Job.all
+    workers = DelayedJobProcesses.live_workers
+
+    {
+      queue_length: jobs.count,
+      failed_count: jobs.where.not(failed_at: nil).count,
+      pending_count: jobs.where(failed_at: nil, locked_at: nil).count,
+      locked_jobs: jobs.where(failed_at: nil).where.not(locked_at: nil)
+                       .order(:locked_at).map { |job| { id: job.id, locked_at: job.locked_at } },
+      worker_count: workers.size,
+      workers_by_hostname: workers.group_by { |worker| worker['hostname'] }.map do |hostname, process_workers|
+        { hostname: hostname, count: process_workers.size, workers: process_workers }
+      end
+    }
+  end
+
   def disk_usage
     IO.popen('df -h').read
   rescue StandardError
