@@ -202,7 +202,20 @@ _fpa.form_utils = {
     }
 
     _fpa.form_utils.date_inputs_to_iso(block);
+    _fpa.form_utils.time_inputs_to_24h(block);
     _fpa.form_utils.unmask_inputs(block);
+  },
+
+  // Standalone time fields are shown in the user's time format, but are submitted as 24 hour HH:mm.
+  // The time input of a datetime combo is left alone, since the combo sets its own hidden value.
+  time_inputs_to_24h: function (block) {
+    block
+      .find('input.time-entry')
+      .not('.field-datetime-combo .time-entry')
+      .each(function () {
+        var tm = $(this).val() && $.fn.timepicker.parseTime($(this).val());
+        if (tm) $(this).val($.fn.timepicker.formatTime('HH:mm', tm));
+      });
   },
 
   unmask_inputs: function (block) {
@@ -1643,7 +1656,7 @@ _fpa.form_utils = {
       .each(function () {
         const $field = $(this);
         $field.timepicker({
-          timeFormat: 'h:mm p',
+          timeFormat: _fpa.form_utils.timepicker_format(),
           interval: 15,
           minTime: '12:00am',
           maxTime: '11:59pm',
@@ -1659,6 +1672,12 @@ _fpa.form_utils = {
           }
         });
       });
+  },
+
+  // The time dropdown shows the time in the user's preferred format
+  timepicker_format: function () {
+    var pref = _fpa.state.current_user_preference || {};
+    return pref.time_format === '24h:mm' ? 'HH:mm' : 'h:mm p';
   },
 
   setup_datepickers: function (block) {
@@ -1749,14 +1768,28 @@ _fpa.form_utils = {
           set_hidden_field();
         });
 
+        // Format a time entry as 24 hour HH:mm, using the timepicker's own parser so any shown format is handled
+        var time_to_24h = function (t) {
+          var tm = $.fn.timepicker.parseTime(t);
+          return tm ? $.fn.timepicker.formatTime('HH:mm', tm) : null;
+        };
+
         var set_hidden_field = function () {
           tres = te.val();
           dres = de.val();
 
-          if (dres && tres) {
-            var text = `${dres} ${tres} UTC`;
+          // The date entry holds the user's locale date (for example mm/dd/yyyy), which the server can not parse.
+          // Send an ISO 8601 UTC timestamp, keeping the entered date and time as they are (no time zone shift).
+          var dt = dres && _fpa.utils.DateTime.fromFormat(dres, UserPreferences.date_format(), { locale: 'en', numberingSystem: 'latn' });
+          var iso_date = dt && dt.isValid ? dt.toISODate() : null;
+          var time24 = tres ? time_to_24h(tres) : null;
+
+          if (iso_date && time24) {
+            var text = `${iso_date}T${time24}Z`;
+          } else if (dres && tres) {
+            var text = `${iso_date || dres} ${tres} UTC`;
           } else if (dres) {
-            var text = `${dres}`;
+            var text = `${iso_date || dres}`;
           } else {
             var text = '';
           }
