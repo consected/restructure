@@ -18,6 +18,7 @@ class ActivityLog < ActiveRecord::Base
   validate :item_type_exists
   validate :check_item_type_and_rec_type
   validate :name_ok
+  validate :validate_field_names
   default_scope -> { order 'disabled asc nulls last' }
 
   after_save :handle_placeholder_fields
@@ -741,6 +742,21 @@ class ActivityLog < ActiveRecord::Base
     else
       true
     end
+  end
+
+  # Adds errors for invalid names in the view and blank log field lists, and in fields defined by extra log
+  # types. The table name is checked by the shared validate_table_name.
+  def validate_field_names
+    validate_field_name_list(:field_list, field_list)
+    validate_field_name_list(:blank_log_field_list, blank_log_field_list)
+    validate_names(:extra_log_types, extra_log_type_field_names)
+  end
+
+  # Fields defined by extra log types. Errors reading them are reported by the options validation, so they are skipped.
+  def extra_log_type_field_names
+    OptionConfigs::ActivityLogOptions.fields_for_all_in(self)
+  rescue FphsException
+    []
   end
 
   # Callback method specific to regenerating models
