@@ -59,16 +59,12 @@ class DelayedJobProcesses
 
     # Builds the process metadata reported by the current delayed_job worker.
     def current_worker_attributes
-      hostname = Socket.gethostname
-      {
-        worker_id: "#{hostname}:#{Process.pid}",
-        hostname: hostname,
-        pid: Process.pid,
-        queues: Array(Delayed::Worker.queues),
-        started_at: Time.current
-      }
-    rescue SocketError
-      hostname = 'unknown'
+      hostname = begin
+        Socket.gethostname
+      rescue SocketError
+        'unknown'
+      end
+
       {
         worker_id: "#{hostname}:#{Process.pid}",
         hostname: hostname,
@@ -120,6 +116,7 @@ class DelayedJobProcesses
 
       write_worker(worker_id, record)
       add_worker_id(worker_id)
+      prune_index_safely
       record
     end
 
@@ -155,7 +152,7 @@ class DelayedJobProcesses
         record if live_record?(record, now)
       end
 
-      prune_index(worker_ids, workers.pluck('worker_id')) if workers.size != worker_ids.size
+      prune_index_safely if workers.size != worker_ids.size
       workers.sort_by { |worker| [worker['hostname'].to_s, worker['pid'].to_i] }
     end
 
@@ -199,14 +196,24 @@ class DelayedJobProcesses
       end
     end
 
-    def prune_index(worker_ids, live_worker_ids)
-      expired_worker_ids = worker_ids - live_worker_ids
+    def prune_index_safely
+      prune_index
+    rescue StandardError => e
+      begin
+        Rails.logger.warn("Delayed job process reporting failed: #{e.class}: #{e.message}")
+      rescue StandardError
+        nil
+      end
+    end
+
+    def prune_index
       with_index_lock do
         current_worker_ids = indexed_worker_ids
+        now = @clock.call
         current_live_worker_ids = current_worker_ids.select do |worker_id|
-          live_record?(@cache.read(worker_key(worker_id)), @clock.call)
+          live_record?(@cache.read(worker_key(worker_id)), now)
         end
-        write_index(current_live_worker_ids) if current_worker_ids.intersect?(expired_worker_ids)
+        write_index(current_live_worker_ids) if current_live_worker_ids != current_worker_ids
       end
     end
 
@@ -234,6 +241,7 @@ class DelayedJobProcesses
       end
 
       yield
+    # Memcached has no compare-and-delete; a release race can lose one index update, repaired by heartbeats and pruning.
     ensure
       @cache.delete(INDEX_LOCK_KEY) if acquired && @cache.read(INDEX_LOCK_KEY) == lock_token
     end

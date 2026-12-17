@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # These specs verify worker registration, heartbeat freshness, removal, counting,
-# and graceful degradation when the configured cache cannot be read.
+# best-effort pruning, worker metadata, and graceful degradation on cache errors.
 
 require 'rails_helper'
 
@@ -82,5 +82,41 @@ RSpec.describe DelayedJobProcesses, type: :model do
     allow(cache).to receive(:read).and_raise(StandardError, 'cache unavailable')
 
     expect(described_class.live_workers).to eq([])
+  end
+
+  it 'returns live workers and counts them when pruning cannot acquire the index lock' do
+    described_class.register(**worker, worker_id: 'expired-worker', pid: 5678)
+    described_class.register(**worker)
+    @now += 11.seconds
+    storage.heartbeat(worker_id: worker[:worker_id])
+    cache.write(storage.class::INDEX_LOCK_KEY, 'held')
+    stub_const('DelayedJobProcesses::MemcachedStore::INDEX_LOCK_TIMEOUT', 0.seconds)
+
+    aggregate_failures do
+      expect(described_class.live_workers.pluck('worker_id')).to eq(['worker-one'])
+      expect(described_class.count).to eq(1)
+    end
+  end
+
+  it 'prunes expired worker IDs while registering a worker' do
+    described_class.register(**worker)
+    @now += 11.seconds
+
+    described_class.register(**worker, worker_id: 'worker-two', pid: 5678)
+
+    expect(cache.read(storage.class::INDEX_KEY)).to eq(['worker-two'])
+  end
+
+  it 'returns the expected worker attribute keys' do
+    allow(Socket).to receive(:gethostname).and_return('worker-host')
+    allow(Delayed::Worker).to receive(:queues).and_return(%w[default urgent])
+
+    expect(described_class.current_worker_attributes.keys).to contain_exactly(
+      :worker_id,
+      :hostname,
+      :pid,
+      :queues,
+      :started_at
+    )
   end
 end
