@@ -402,6 +402,13 @@ module MasterHandler
     set_object_instance nil
   end
 
+  # The scope used to find an existing instance by its id. Models can override this to restrict
+  # the lookup to the master in the request params, which is needed where the id alone is not
+  # unique across masters (see TrackersController).
+  def lookup_scope
+    primary_model
+  end
+
   # Generically retrieve the current object referenced by parameter :id
   # Store it into the @singlular_name instance variable
   # This is the equivalent of e.g.
@@ -412,7 +419,7 @@ module MasterHandler
     if UseMasterParam.include?(action_name)
       @master = Master.find(params[:master_id]) unless primary_model.no_master_association && !params[:master_id]
     else
-      object = primary_model.find(params[:id])
+      object = lookup_scope.find(params[:id])
       unless primary_model.no_master_association || object.master_id
         @assigning_master_to_existing_instance = true
         object.master = Master.find(params[:master_id])
@@ -465,7 +472,7 @@ module MasterHandler
     return if canceled?
 
     id = params[:id]
-    found_inst = primary_model.find_by_id_or_secondary_key(id)
+    found_inst = lookup_scope.find_by_id_or_secondary_key(id)
     set_object_instance found_inst
 
     handle_option_type_config if respond_to?(:handle_option_type_config, true)

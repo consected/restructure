@@ -191,6 +191,26 @@ RSpec.describe ItemFlagsController, type: :controller do
     end
   end
 
+  describe 'item flags for trackers' do
+    before_each_login_user
+    before_each_login_admin
+
+    # Issue #1686: trackers do not use item flags, so the URL must 404 without looking up the tracker
+    it 'returns not found for tracker items' do
+      master = create_master
+      protocol = Classification::Protocol.create!(name: "Flag Protocol #{rand(100_000)}", current_admin: @admin)
+      sub_process = protocol.sub_processes.create!(name: "Flag Sub Process #{rand(100_000)}",
+                                                   disabled: false,
+                                                   current_admin: @admin)
+      tracker = master.trackers.create!(protocol_id: protocol.id, sub_process_id: sub_process.id,
+                                        event_date: 1.day.ago, notes: 'Not flagged')
+
+      get :index, params: { master_id: master.id, item_controller: 'trackers', item_id: tracker.id }, xhr: true
+
+      expect(response).to have_http_status(404)
+    end
+  end
+
   describe 'show that Brakeman security warning is not an issue' do
     before_each_login_user
     before_each_login_admin

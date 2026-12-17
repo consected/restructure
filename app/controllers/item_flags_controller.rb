@@ -77,6 +77,9 @@ class ItemFlagsController < UserBaseController
 
       raise "Failed to get #{item_class_name}" unless item_class
 
+      # Trackers do not use item flags (see Tracker.uses_item_flags?), so don't look up tracker items here
+      return not_found if item_class == Tracker
+
       @flag_item = parent_item_instance
       raise "Failed to get @flag_item for #{item_class_name}" unless @flag_item
 
