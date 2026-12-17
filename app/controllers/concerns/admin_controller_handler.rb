@@ -503,7 +503,9 @@ module AdminControllerHandler
         decoded = Base64.decode64(b64options).force_encoding('UTF-8')
         raise FphsException, "Invalid UTF-8 encoding in base64 data for field: #{field}" unless decoded.valid_encoding?
 
-        secure_params[field].sub!(/.*/, decoded)
+        # Mutate in place: secure_params builds a new object on each call, so the decoded
+        # value must be written into the shared String for the later create/update to see it
+        secure_params[field].replace(decoded)
       else
         raise FphsException, "Unknown encoding type: #{encoding_type} for field: #{field}"
       end

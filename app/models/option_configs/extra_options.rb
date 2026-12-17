@@ -988,7 +988,8 @@ module OptionConfigs
           lib.gsub!(/^#{key_pattern}:.*/, "#{key_pattern}__#{category}_#{name}:")
         end
         lib = "# @sourced_library_start #{category} #{name}\n#{lib}\n# @sourced_library_end #{category} #{name}\n"
-        content_to_update.gsub!(res[0], lib)
+        # Use a block so backslashes in the library content are not interpreted as replacement escapes
+        content_to_update.gsub!(res[0]) { lib }
         res = content_to_update.match reg
       end
 

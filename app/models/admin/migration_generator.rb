@@ -722,9 +722,9 @@ class Admin::MigrationGenerator
 
     <<~ARCONTENT
       self.no_master_association = #{!!no_master_association}
-      #{"    self.prev_table_name = '#{prev_table_name}'" if table_name_changed}
+      #{"    self.prev_table_name = #{prev_table_name.to_s.inspect}" if table_name_changed}
       #{'    update_table_name' if table_name_changed}
-      #{"    self.prev_fields = %i[#{prev_fields&.join(' ')}]" unless table_name_changed}
+      #{"    self.prev_fields = #{(prev_fields || []).map(&:to_sym).inspect}" unless table_name_changed}
           # added: #{added}
           # removed: #{removed}
           # changed type: #{changed}
@@ -748,9 +748,9 @@ class Admin::MigrationGenerator
     new_fields_comments ||= {}
 
     <<~ARCONTENT
-      #{"    self.prev_table_name = '#{prev_table_name}'" if table_name_changed}
+      #{"    self.prev_table_name = #{prev_table_name.to_s.inspect}" if table_name_changed}
       #{'    update_table_name' if table_name_changed}
-          self.prev_fields = %i[#{prev_fields&.join(' ')}]
+          self.prev_fields = #{(prev_fields || []).map(&:to_sym).inspect}
       #{"    # new table comment: #{new_table_comment.gsub("\n", '\n')}" if new_table_comment}
       #{"    # new fields comments: #{new_fields_comments.keys}" if new_fields_comments.present?}
           create_or_update_dynamic_model_view
@@ -772,8 +772,10 @@ class Admin::MigrationGenerator
     tcs = table_comments || {}
 
     if view_sql.present?
+      # The quoted heredoc delimiter stops Ruby processing backslash escapes in view_sql,
+      # so the installed view matches the saved SQL exactly
       view_sql_text = <<~VSTEXT
-        self.view_sql = <<~VIEWSQL
+        self.view_sql = <<~'VIEWSQL'
           #{view_sql}
         VIEWSQL
 
@@ -783,14 +785,15 @@ class Admin::MigrationGenerator
     end
 
     # Avoid table comments from appearing as 'null'
+    # inspect (not to_json) escapes interpolation syntax, so the comment is stored as text when the migration loads
     tcs[:table] ||= ''
 
     <<~SETATTRIBS
-          self.schema = '#{db_migration_schema}'
-          self.table_name = '#{table_name}'
-          self.class_name = '#{class_name}'
-          self.fields = %i[#{migration_fields_array.join(' ')}]
-          self.table_comment = #{tcs[:table].to_json}
+          self.schema = #{db_migration_schema.to_s.inspect}
+          self.table_name = #{table_name.to_s.inspect}
+          self.class_name = #{class_name.to_s.inspect}
+          self.fields = #{migration_fields_array.map(&:to_sym).inspect}
+          self.table_comment = #{tcs[:table].inspect}
           self.fields_comments = #{(tcs[:fields] || {}).to_h}
           self.db_configs = #{(db_configs || {}).to_h}
           self.no_master_association = #{!!no_master_association}
@@ -910,7 +913,7 @@ class Admin::MigrationGenerator
         include ActiveRecord::Migration::AppGenerator
 
         def change
-          self.belongs_to_model = '#{belongs_to_model}'
+          self.belongs_to_model = #{belongs_to_model.to_s.inspect}
           #{migration_set_attribs}
 
           #{do_create_or_update}
@@ -997,8 +1000,8 @@ class Admin::MigrationGenerator
         include ActiveRecord::Migration::AppGenerator
 
         def change
-          self.schema = '#{schema_name}'
-          self.owner = '#{owner}'
+          self.schema = #{schema_name.to_s.inspect}
+          self.owner = #{owner.to_s.inspect}
           create_schema
         end
       end
