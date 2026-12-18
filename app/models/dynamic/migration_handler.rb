@@ -38,8 +38,8 @@ module Dynamic
 
       before_validation :prep_migration
       before_validation :init_schema_name
-      validate :schema_name_ok
-      validate :table_name_ok
+      validate :validate_schema_name
+      validate :validate_table_name
       after_create :generate_create_migration, if: -> { !disabled }
 
       after_save :generate_migration, if: -> { !disabled }
@@ -295,11 +295,58 @@ module Dynamic
                          end
     end
 
-    def table_name_ok
-      return true if disabled? || table_name.blank? || table_name.id_underscore == table_name
+    # Adds an error to :table_name (or :name, for models without a table_name attribute) when the
+    # name is invalid. Errors are added rather than returned. Blank names are left to presence validation.
+    def validate_table_name
+      return true if table_name.blank? || dynamic_name_format_valid?(table_name)
 
-      errors.add :table_name, "must only include characters acceptable to the database: #{table_name}"
+      attribute = has_attribute?(:table_name) ? :table_name : :name
+      add_dynamic_name_format_error(attribute, table_name)
     end
+
+    # Returns true or false, and adds no errors. Valid names are lowercase letters, digits and underscores,
+    # start with a letter, and are unchanged by id_underscore. Invalid names are rejected rather than converted.
+    # @return [true|false]
+    def dynamic_name_format_valid?(name)
+      name.present? && name.match?(/\A[a-z][a-z0-9_]*\z/) && name == name.id_underscore
+    end
+
+    # Adds a format error to the attribute for the offending value. Used by all validate_* methods.
+    def add_dynamic_name_format_error(attribute, value)
+      errors.add attribute,
+                 "must only include lowercase letters, numbers and underscores, starting with a letter: #{value}"
+    end
+
+    # Adds an error to attribute for each invalid name in a space or comma separated field list.
+    # Errors are added rather than returned.
+    # @param [Symbol] attribute - the attribute to report errors on
+    # @param [String] field_names - the list to check
+    def validate_field_name_list(attribute, field_names)
+      return if field_names.blank?
+
+      validate_names(attribute, field_list_array(for_attrib: field_names))
+    end
+
+    # Adds an error to attribute for each invalid name in an array. Names are not split further, and empty
+    # or non-string entries are invalid.
+    def validate_names(attribute, names)
+      Array(names).uniq.each do |name|
+        value = name.is_a?(Symbol) ? name.to_s : name
+        next if value.is_a?(String) && dynamic_name_format_valid?(value)
+
+        add_dynamic_name_format_error(attribute, value.to_s)
+      end
+    end
+
+    # Adds an error to attribute if a single name is invalid. The value is not treated as a list.
+    def validate_single_name(attribute, name)
+      return if name.blank? || dynamic_name_format_valid?(name)
+
+      add_dynamic_name_format_error(attribute, name)
+    end
+
+    private :dynamic_name_format_valid?, :add_dynamic_name_format_error, :validate_field_name_list,
+            :validate_names, :validate_single_name
 
     #
     # Parse the previous and current saved options YAML, returning the before/after
@@ -332,7 +379,17 @@ module Dynamic
       nil
     end
 
-    def schema_name_ok
+    # Adds an error to :schema_name if the name is invalid, or if it is not in the current search path
+    # (unless the definition is disabled). Errors are added rather than returned.
+    # A blank schema name is only allowed for disabled definitions.
+    def validate_schema_name
+      return true if schema_name.blank? && disabled?
+
+      unless schema_name.blank? || dynamic_name_format_valid?(schema_name)
+        add_dynamic_name_format_error(:schema_name, schema_name)
+        return
+      end
+
       return true if disabled? || Admin::MigrationGenerator.current_search_paths.include?(schema_name)
 
       errors.add :schema_name, "(#{schema_name}) not in current search_path for #{table_name} - " \
