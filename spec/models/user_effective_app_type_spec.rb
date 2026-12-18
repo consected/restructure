@@ -73,6 +73,42 @@ RSpec.describe User, type: :model do
     expect(role_names_for_app_b).not_to include(role_names[:app_a])
   end
 
+  it 'keys role-name memo entries by app type before association caches are cleared' do
+    role_names = create_roles_for_two_app_types
+    expect(@user.app_type_role_names.map(&:last)).to include(role_names[:app_a])
+
+    @user[:app_type_id] = @other_app_type.id
+    role_names_for_app_b = @user.app_type_role_names.map(&:last)
+
+    expect(role_names_for_app_b).to include(role_names[:app_b])
+    expect(role_names_for_app_b).not_to include(role_names[:app_a])
+  end
+
+  it 'restores cached role names when a temporary app type scope ends' do
+    role_names = create_roles_for_two_app_types
+    expect(@user.role_names).to include(role_names[:app_a])
+
+    @user.with_app_type(@other_app_type) do
+      expect(@user.role_names).to include(role_names[:app_b])
+      expect(@user.role_names).not_to include(role_names[:app_a])
+    end
+
+    expect(@user.role_names).to include(role_names[:app_a])
+    expect(@user.role_names).not_to include(role_names[:app_b])
+  end
+
+  it 'restores cached role names when clearing an effective app type' do
+    role_names = create_roles_for_two_app_types
+    @user.effective_app_type_id = @other_app_type.id
+    expect(@user.role_names).to include(role_names[:app_b])
+
+    @user.send(:clear_effective_app_type)
+
+    expect(@user.app_type_id).to eq(@stored_app_type_id)
+    expect(@user.role_names).to include(role_names[:app_a])
+    expect(@user.role_names).not_to include(role_names[:app_b])
+  end
+
   it 'uses the configured app type in user_for_conf_snippet after the role association was touched' do
     role_names = create_roles_for_two_app_types
     @user.user_roles.active.to_sql
