@@ -30,8 +30,7 @@ RSpec.describe 'NfsStore prepared downloads', type: :request do
   end
 
   def get_prepared(download_token)
-    get "/nfs_store/downloads/prepared/#{download_token}",
-        params: { use_app_type: @user.app_type_id, no_redirect: 'true' }
+    get "/app_types/#{@user.app_type.name}/nfs_store/downloads/prepared/#{download_token}"
   end
 
   it 'serves the requested user their valid archive' do
@@ -44,19 +43,18 @@ RSpec.describe 'NfsStore prepared downloads', type: :request do
     expect(response.body).to eq('prepared zip bytes')
   end
 
-  it 'switches to the linked app type without redirecting before serving the archive' do
+  it 'uses the linked app namespace without changing the saved user value' do
     second_app_type = create_app_type(name: "prepared-download-#{SecureRandom.hex(4)}", label: 'Prepared download test')
     enable_user_app_access(second_app_type, @user)
     sign_in User.find(@user.id)
     create_prepared_file(@user, token)
 
-    get "/nfs_store/downloads/prepared/#{token}",
-        params: { use_app_type: second_app_type.id, no_redirect: 'true' }
+    get "/app_types/#{second_app_type.name}/nfs_store/downloads/prepared/#{token}"
 
     expect(response).to have_http_status(:ok)
     expect(response).not_to be_redirect
     expect(response.body).to eq('prepared zip bytes')
-    expect(@user.reload.app_type_id).to eq(second_app_type.id)
+    expect(User.find(@user.id).app_type_id).to eq(@user.app_type_id)
   end
 
   it 'returns not found for another user, an expired file, and a malformed token' do
@@ -82,8 +80,7 @@ RSpec.describe 'NfsStore prepared downloads', type: :request do
       ]
 
       malformed_tokens.each do |malformed_token|
-        get "/nfs_store/downloads/prepared/#{malformed_token}",
-            params: { use_app_type: @user.app_type_id, no_redirect: 'true' }
+        get "/app_types/#{@user.app_type.name}/nfs_store/downloads/prepared/#{malformed_token}"
         expect(response).to have_http_status(:not_found), "Expected #{malformed_token.inspect} to be rejected"
       end
     end

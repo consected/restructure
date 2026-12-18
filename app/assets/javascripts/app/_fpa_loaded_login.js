@@ -82,7 +82,7 @@ _fpa.loaded.login = function () {
     $('#step1-password').val(password);
 
     // Avoid crude attempts for bad actors to get user MFA status
-    $('#mfa-step1').prop('action', '/mfa/step1.json');
+    $('#mfa-step1').prop('action', _fpa.app_path('/mfa/step1.json'));
     $('#mfa-step1').submit();
 
   }).addClass('ready-for-2fa');

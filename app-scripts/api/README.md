@@ -2,6 +2,12 @@
 
 This repo contains scripts to perform common actions using the API.
 
+Every API endpoint must include an app type namespace in its URL:
+`/app_types/<app-type-id-or-name>/...`. The scripts below use their configured
+`upload_app_type` or `app_type` ID in that path. `use_app_type` is ignored for
+token-authenticated API requests; unprefixed GET requests redirect to the user's
+default namespace and unprefixed mutations are rejected.
+
 ## Prerequisites
 
 The following prerequisites must be available for these scripts to run:
@@ -34,7 +40,7 @@ upload_dir='<absolute path to directory>'
 export upload_server="https://<server domain name>"
 # Add _diffusion to the filename before uploading
 export fn_suffix='_diffusion'
-# Sets the IPA app
+# App type ID, used as the URL namespace for every API request
 export upload_app_type=7
 # Sets up the container types to load to
 export activity_log_type='activity_log__study_assignment_session_filestore'

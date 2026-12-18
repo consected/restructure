@@ -30,7 +30,7 @@ RSpec.describe AdminApiDefinitionsHelper, type: :helper do
       next unless dm
 
       path = helper.api_base_path(dm)
-      expect(path).to start_with('/masters/{{master_id}}/')
+      expect(path).to start_with('/app_types/{{app_type_id}}/masters/{{master_id}}/')
       expect(path).to include('dynamic_model/')
     end
 
@@ -40,7 +40,7 @@ RSpec.describe AdminApiDefinitionsHelper, type: :helper do
 
       path = helper.api_base_path(dm)
       expect(path).not_to include('{master_id}')
-      expect(path).to start_with('/dynamic_model/')
+      expect(path).to start_with('/app_types/{{app_type_id}}/dynamic_model/')
     end
 
     it 'generates a master-nested path for an activity log' do
@@ -48,7 +48,7 @@ RSpec.describe AdminApiDefinitionsHelper, type: :helper do
       next unless al
 
       path = helper.api_base_path(al)
-      expect(path).to start_with('/masters/{{master_id}}/')
+      expect(path).to start_with('/app_types/{{app_type_id}}/masters/{{master_id}}/')
       expect(path).to include(al.base_route_segments)
     end
 
@@ -57,7 +57,7 @@ RSpec.describe AdminApiDefinitionsHelper, type: :helper do
       next unless ei
 
       path = helper.api_base_path(ei)
-      expect(path).to start_with('/masters/{{master_id}}/')
+      expect(path).to start_with('/app_types/{{app_type_id}}/masters/{{master_id}}/')
       expect(path).to include(ei.base_route_segments)
     end
   end
@@ -288,7 +288,7 @@ RSpec.describe AdminApiDefinitionsHelper, type: :helper do
 
       yaml = helper.api_save_trigger_example(dm)
       base = helper.api_base_path(dm)
-      expect(yaml).to include(base)
+      expect(yaml).to include(base.gsub('{{app_type_id}}', '{{constants.api_app_type}}'))
     end
 
     it 'includes _constants section with all placeholder keys' do
@@ -518,7 +518,7 @@ RSpec.describe AdminApiDefinitionsHelper, type: :helper do
 
     it 'api_base_path generates a master-nested path for player_infos' do
       path = helper.api_base_path(player_info_record)
-      expect(path).to start_with('/masters/{{master_id}}/')
+      expect(path).to start_with('/app_types/{{app_type_id}}/masters/{{master_id}}/')
       expect(path).to include(Settings::DefaultSubjectInfoTableName)
     end
 
@@ -553,7 +553,7 @@ RSpec.describe AdminApiDefinitionsHelper, type: :helper do
 
     it 'api_save_trigger_example includes the correct base path for player_infos' do
       yaml = helper.api_save_trigger_example(player_info_record)
-      expect(yaml).to include("/masters/{{master_id}}/#{Settings::DefaultSubjectInfoTableName}")
+      expect(yaml).to include("/app_types/{{constants.api_app_type}}/masters/{{master_id}}/#{Settings::DefaultSubjectInfoTableName}")
     end
   end
 

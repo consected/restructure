@@ -8,7 +8,7 @@ module NfsStore
       # transaction commit. Tracking: issue #1296.
       self.enqueue_after_transaction_commit = :never
 
-      attr_accessor :provider_job, :orig_cf_user, :orig_cf_user_app_type_id
+      attr_accessor :provider_job
       attr_writer :job
 
       def log(txt)
@@ -57,35 +57,18 @@ module NfsStore
       end
 
       #
-      # Set the current_user in the supplied container_file. If the #user of the container_file
-      # is no longer active, or has no nfs_store group roles, use the Batch User instead,
-      # setting it to the in_app_type_id app.
-      # @see ProcessHandler#setup_container_file_current_user
+      # Set the current_user in the supplied container_file. Active users are normalized to the
+      # default NFS app type in memory and remain in that context for later pipeline jobs. If the
+      # file user is disabled or has no nfs_store group roles, use the Batch User in in_app_type_id.
+      # This only changes in-memory state; users.app_type_id is never modified.
+      # @see ProcessHandler.setup_container_file_current_user
       # @param [NfsStore::Manage::ContainerFile] container_file
       # @param [Integer] in_app_type_id - id of the Admin::AppType for the Batch User if needed
       # @return [User] the current_user set on the container_file
-      def setup_container_file_current_user(container_file, in_app_type_id, &)
-        self.orig_cf_user = container_file.user
-        self.orig_cf_user_app_type_id = orig_cf_user&.app_type_id
-        cf_user = ProcessHandler.setup_container_file_current_user(container_file, in_app_type_id)
-        return unless block_given?
-
-        begin
-          yield(cf_user)
-        ensure
-          restore_container_file_current_user(container_file)
-        end
-      end
-
-      #
-      # Restore the original user app_type_id for the container_file user if it was changed
-      # @param [NfsStore::Manage::ContainerFile] container_file
-      def restore_container_file_current_user(container_file)
-        cf_user = container_file.user
-        return unless orig_cf_user == cf_user
-        return if orig_cf_user_app_type_id == cf_user.app_type_id
-
-        cf_user.app_type_id = orig_cf_user_app_type_id
+      def setup_container_file_current_user(container_file, in_app_type_id)
+        user = ProcessHandler.setup_container_file_current_user(container_file, in_app_type_id)
+        yield user if block_given?
+        user
       end
 
       #

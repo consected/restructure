@@ -12,13 +12,15 @@
   </p>
 <% end %>
 <% if current_admin&.matching_user_app_type&.name != Settings::FilestoreAdminAppType %>
+  <% ref_data_app_type = Admin::AppType.active.find_by(name: Settings::FilestoreAdminAppType) %>
   <h4>Important - 
     <%= link_to "switch to the <b>Ref Data</b> app".html_safe, 
               redcap_project_admins_path(
-                no_redirect: true, 
-                use_app_type: Settings::FilestoreAdminAppType,
                 filter: {id: object_instance.id},
-                perform_action: 'edit'
+                perform_action: 'edit',
+                script_name: AppTypeNamespaceMiddleware.namespace_for(
+                  ref_data_app_type&.name || Settings::FilestoreAdminAppType
+                )
               ) %> 
     to review and update Redcap information</h4>
 <% end%>

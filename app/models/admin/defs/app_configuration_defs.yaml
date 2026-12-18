@@ -89,7 +89,8 @@ logo filename: |
   For example: /app_specific/sample_app/project-logo.png
 logo link: |
   Link to go to when the logo is clicked. By default "/". Relative to the app root. 
-  Add `?use_app_type=app-type-name` to force a switch to another app.
+  For UI HTML requests, add `?use_app_type=app-type-name` to persist a switch to another app.
+  API requests must select the app with `/app_types/<id-or-name>/` in the URL path.
 app home url: |
   URL for the app home. Defaults to *logo link* if set, or `/masters` otherwise.
   May be different than the logo link, since that may force a switch to another app.

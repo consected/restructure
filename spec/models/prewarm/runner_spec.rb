@@ -25,7 +25,7 @@ require 'rails_helper'
 RSpec.describe Prewarm::Runner do
   let(:user_one) { instance_double(User, id: 1) }
   let(:user_two) { instance_double(User, id: 2) }
-  let(:app_type) { instance_double(Admin::AppType, id: 10) }
+  let(:app_type) { instance_double(Admin::AppType, id: 10, name: 'prewarm-test') }
   let(:skeleton_signature) { instance_double(MasterTemplates::SkeletonSignature) }
 
   before do
@@ -34,7 +34,9 @@ RSpec.describe Prewarm::Runner do
     allow(HandlebarsPrecompiler).to receive(:tmp_generation_dir)
       .and_return(Pathname.new(Dir.mktmpdir('prewarm_runner_spec')))
     allow(MasterTemplates::SkeletonSignature).to receive(:new).and_return(skeleton_signature)
-    allow(skeleton_signature).to receive(:signature).with(app_type_id: app_type.id).and_return('skeleton-v1')
+    allow(skeleton_signature).to receive(:signature)
+      .with(app_type_id: app_type.id,
+            script_name: Prewarm::MasterTemplates.script_name_for(app_type)).and_return('skeleton-v1')
   end
 
   it 'is a no-op when the pass lock is contended' do
@@ -175,7 +177,8 @@ RSpec.describe Prewarm::Runner do
       allow(MasterTemplates::SkeletonSignature).to receive(:new).and_call_original
       allow(HandlebarsPrecompiler).to receive(:app_type_access_control_timestamps).and_call_original
       actual_app_type = Admin::AppType.active.first!
-      signature = MasterTemplates::SkeletonSignature.new.signature(app_type_id: actual_app_type.id)
+      script_name = Prewarm::MasterTemplates.script_name_for(actual_app_type)
+      signature = MasterTemplates::SkeletonSignature.new.signature(app_type_id: actual_app_type.id, script_name:)
       expected_version = Digest::SHA256.hexdigest([signature, Application.cache_epoch].join('-'))[0..31]
 
       marker = described_class.new.send(:warm_marker_path, user_one, actual_app_type)

@@ -41,7 +41,10 @@ class ApplicationController < ActionController::Base
     # by requests going through this shared gate, causing it to time out during active use - fixes #1345
     signed_in_user = current_user
     signed_in_admin = current_admin
-    redirect_to new_user_session_path unless signed_in_user || signed_in_admin
+    unless signed_in_user || signed_in_admin
+      store_namespaced_auth_location(:user) if request.get? && request.format.html?
+      redirect_to namespaced_auth_path(:new_user_session_path)
+    end
     true
   end
 
@@ -58,9 +61,9 @@ class ApplicationController < ActionController::Base
     return true if controller_name.in?(['registrations', 'sessions'])
 
     if current_user&.has_temp_password?
-      redirect_to edit_user_registration_path
+      redirect_to namespaced_auth_path(:edit_user_registration_path)
     elsif current_admin&.has_temp_password?
-      redirect_to edit_admin_registration_path
+      redirect_to namespaced_auth_path(:edit_admin_registration_path)
     end
 
     true
@@ -74,5 +77,37 @@ class ApplicationController < ActionController::Base
 
   def no_action_log
     false
+  end
+
+  # Prefix an app-relative literal redirect while leaving external and unscoped paths unchanged.
+  # @param path [String] a local URL or external target
+  # @return [String]
+  def namespaced_app_path(path)
+    return path unless request.script_name.present? && path.is_a?(String) && path.start_with?('/')
+    return path if path.start_with?("#{request.script_name}/") || path.start_with?('/app_types/')
+
+    return path if AppTypeNamespaceMiddleware.unscoped_path?(path)
+
+    "#{request.script_name}#{path}"
+  end
+
+  # Build a Devise path under the deployment mount point, but outside the app namespace.
+  # @param path_helper [Symbol] the Devise route helper to invoke
+  # @return [String]
+  def namespaced_auth_path(path_helper)
+    return public_send(path_helper) unless request.env.key?('restructure.app_type_base_script_name')
+
+    public_send(path_helper, script_name: request.env['restructure.app_type_base_script_name'])
+  end
+
+  def store_namespaced_auth_location(scope)
+    original_path = request.env['restructure.app_type_original_path']
+    return unless original_path
+
+    base_script_name = request.env['restructure.app_type_base_script_name'].to_s
+    query = request.env['restructure.app_type_original_query'].presence
+    location = [base_script_name + original_path, query].compact.join('?')
+    session["#{scope}_return_to"] = location
+    session["#{scope}_app_type_return_to"] = location
   end
 end

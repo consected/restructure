@@ -110,15 +110,23 @@
           <div class="col-sm-6">
             <h3>REDCap</h3>
           <% if current_admin&.matching_user&.accessible_app_types&.map(&:name)&.include? 'ref-data' %>
+            <% ref_data_app_type = Admin::AppType.active.find_by(name: 'ref-data') %>
             <ul class="nav">
               <li class="nav">
                 <%= link_to "Projects", 
-                            redcap_project_admins_path(no_redirect: true) %>
+                            redcap_project_admins_path(
+                              script_name: AppTypeNamespaceMiddleware.namespace_for(ref_data_app_type)
+                            ) %>
               </li>
-              <li class="nav"><%= link_to "Request Log", redcap_client_requests_path %> </li>
+              <li class="nav"><%= link_to "Request Log", redcap_client_requests_path(
+                script_name: AppTypeNamespaceMiddleware.namespace_for(ref_data_app_type)
+              ) %> </li>
               <% if current_admin.can_admin?(:reports) 
                    if Report.active.where(item_type: 'z-admin', short_name: 'redcap_users').exists? %>
-              <li class="nav"><%= link_to "Search Project Users", report_path(id: 'z_admin__redcap_users'), target: '_blank' %></li>
+              <li class="nav"><%= link_to "Search Project Users", report_path(
+                id: 'z_admin__redcap_users',
+                script_name: AppTypeNamespaceMiddleware.namespace_for(ref_data_app_type)
+              ), target: '_blank' %></li>
                 <% else %>
                 <p>Search Project Users report is not available. <br>
                   Create it by performing server action <i>Run DB Seeds</i> in <%= link_to 'Server Settings', admin_server_info_index_path %></p>

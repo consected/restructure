@@ -107,18 +107,17 @@ RSpec.describe 'pull_external_data save trigger API endpoints', type: :system, j
   end
 
   #
-  # URL query string for API authentication, matching the pattern in
-  # AdminApiDefinitionsHelper#api_save_trigger_example
+  # URL query string for token authentication; app type is carried by the path.
   # @return [String]
   def api_auth_params
-    "use_app_type=#{@user.app_type_id}&user_email=#{@user.email}&user_token=#{@user_authentication_token}"
+    "user_email=#{@user.email}&user_token=#{@user_authentication_token}"
   end
 
   #
   # API base path matching AdminApiDefinitionsHelper#api_base_path output
-  # @return [String] e.g., "/masters/1/dynamic_model/test_api_trigger_recs"
+  # @return [String] e.g., "/app_types/1/masters/1/dynamic_model/test_api_trigger_recs"
   def dm_api_base_path
-    "/masters/#{@master.id}/dynamic_model/#{TABLE_NAME}"
+    "/app_types/#{@user.app_type_id}/masters/#{@master.id}/dynamic_model/#{TABLE_NAME}"
   end
 
   #
@@ -139,8 +138,7 @@ RSpec.describe 'pull_external_data save trigger API endpoints', type: :system, j
 
   it 'retrieves an existing record via GET using the save trigger URL pattern' do
     # This tests the GET URL pattern from AdminApiDefinitionsHelper#api_save_trigger_example:
-    #   url: "{{base_url}}/masters/{{master_id}}/dynamic_model/table_name/{{constants.item_id}}.json
-    #         ?use_app_type={{constants.api_app_type}}
+    #   url: "{{base_url}}/app_types/{{constants.api_app_type}}/masters/{{master_id}}/dynamic_model/table_name/{{constants.item_id}}.json
     #         &user_email={{constants.api_user_email}}
     #         &user_token={{constants.api_shared_secret}}"
 
@@ -181,8 +179,7 @@ RSpec.describe 'pull_external_data save trigger API endpoints', type: :system, j
 
   it 'creates a new record via POST using the save trigger URL pattern' do
     # This tests the POST URL pattern from AdminApiDefinitionsHelper#api_save_trigger_example:
-    #   url: "{{base_url}}/masters/{{master_id}}/dynamic_model/table_name.json
-    #         ?use_app_type={{constants.api_app_type}}
+    #   url: "{{base_url}}/app_types/{{constants.api_app_type}}/masters/{{master_id}}/dynamic_model/table_name.json
     #         &user_email={{constants.api_user_email}}
     #         &user_token={{constants.api_shared_secret}}"
     #   post_data:
@@ -246,7 +243,7 @@ RSpec.describe 'pull_external_data save trigger API endpoints', type: :system, j
 
   it 'retrieves a list of records via GET index using the save trigger URL pattern' do
     # This tests the index GET URL pattern:
-    #   url: "{{base_url}}/masters/{{master_id}}/dynamic_model/table_name.json?..."
+    #   url: "{{base_url}}/app_types/{{constants.api_app_type}}/masters/{{master_id}}/dynamic_model/table_name.json?..."
 
     trigger_item = @impl_class.create!(
       current_user: @user,
@@ -360,7 +357,7 @@ RSpec.describe 'pull_external_data save trigger API endpoints', type: :system, j
     # Report API base path matching the pattern in _api_panel_report.html.erb
     # @return [String] e.g., "/reports/test__api_trigger_test_report_abc123"
     def report_api_path
-      "/reports/#{@report.alt_resource_name}"
+      "/app_types/#{@user.app_type_id}/reports/#{@report.alt_resource_name}"
     end
 
     #
@@ -372,9 +369,8 @@ RSpec.describe 'pull_external_data save trigger API endpoints', type: :system, j
 
     it 'retrieves report results via GET using the save trigger URL pattern' do
       # This tests the report GET URL pattern from _api_panel_report.html.erb save trigger usage:
-      #   url: "{{base_url}}/reports/<alt_resource_name>.json
+      #   url: "{{base_url}}/app_types/{{constants.api_app_type}}/reports/<alt_resource_name>.json
       #         ?<search_attrs>
-      #         &use_app_type={{constants.api_app_type}}
       #         &user_email={{constants.api_user_email}}
       #         &user_token={{constants.api_shared_secret}}"
 
@@ -451,8 +447,7 @@ RSpec.describe 'pull_external_data save trigger API endpoints', type: :system, j
 
     it 'creates a master record with embedded item and associations via POST save trigger' do
       # This tests the POST /masters/create.json endpoint from PR #929:
-      #   url: "{{base_url}}/masters/create.json
-      #         ?use_app_type={{constants.api_app_type}}
+      #   url: "{{base_url}}/app_types/{{constants.api_app_type}}/masters/create.json
       #         &user_email={{constants.api_user_email}}
       #         &user_token={{constants.api_shared_secret}}"
       #   post_data:
@@ -478,7 +473,7 @@ RSpec.describe 'pull_external_data save trigger API endpoints', type: :system, j
           force_not_editable_save: true,
           method: 'post',
           to: {
-            url: "#{server_url}/masters/create.json?#{api_auth_params}",
+            url: "#{server_url}/app_types/#{@user.app_type_id}/masters/create.json?#{api_auth_params}",
             format: 'json',
             allow_empty_result: false,
             headers: {
@@ -567,7 +562,7 @@ RSpec.describe 'pull_external_data save trigger API endpoints', type: :system, j
           force_not_editable_save: true,
           method: 'post',
           to: {
-            url: "#{server_url}/masters/create.json?#{api_auth_params}",
+            url: "#{server_url}/app_types/#{@user.app_type_id}/masters/create.json?#{api_auth_params}",
             format: 'json',
             allow_empty_result: false,
             allow_response_codes: [400],

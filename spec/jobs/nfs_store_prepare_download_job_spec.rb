@@ -18,6 +18,8 @@ RSpec.describe NfsStorePrepareDownloadJob, type: :job do
 
   before do
     @user, = create_user
+    @other_app_type = create_app_type(name: "prepared download app-#{SecureRandom.hex(4)}",
+                                      label: 'Prepared download app')
     FileUtils.mkdir_p(root)
     File.write(source_path, 'download content')
     allow(NfsStore::PreparedDownload).to receive(:new).and_return(prepared_download)
@@ -48,7 +50,7 @@ RSpec.describe NfsStorePrepareDownloadJob, type: :job do
   it 'writes a zip and emails a link with the snapshotted app type without changing the saved user value' do
     stub_download
     saved_app_type_id = @user.app_type_id
-    snapshot_app_type_id = saved_app_type_id + 100_000
+    snapshot_app_type_id = @other_app_type.id
     allow(@user).to receive(:app_type_valid?) do
       expect(@user.app_type_id).to eq(snapshot_app_type_id)
       true
@@ -60,11 +62,14 @@ RSpec.describe NfsStorePrepareDownloadJob, type: :job do
     expect(archive_path).to be_present
     expect(File.stat(archive_path).mode & 0o777).to eq(0o640)
     expect(Zip::File.open(archive_path) { |zip| zip.read(zip.entries.first.name) }).to eq('download content')
-    expect(@user.reload.app_type_id).to eq(saved_app_type_id)
+    expect(User.find(@user.id).app_type_id).to eq(saved_app_type_id)
 
     expect(Messaging::MessageNotification).to have_received(:create!).with(hash_including(
                                                                              content_template_name: 'ready', extra_substitutions_data: hash_including(
-                                                                               download_link: include("use_app_type=#{snapshot_app_type_id}", 'no_redirect=true')
+                                                                               download_link: include(
+                                                                                 "#{AppTypeNamespaceMiddleware.namespace_for(@other_app_type)}" \
+                                                                                 '/nfs_store/downloads/prepared/'
+                                                                               )
                                                                              )
                                                                            ))
     expect(notification).to have_received(:handle_notification_now)

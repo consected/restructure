@@ -36,9 +36,11 @@ module Dynamic
       # @param [Integer|nil] limit - optional limit to the number of records to process,
       #                              overriding the configuration if set
       # @param [User|nil] alt_user - alternative user to use, rather than the user defined by each record
-      # @param [Admin::AppType|nil] alt_app_type - force user to use app type,
+      # @param [Admin::AppType|Integer|nil] alt_app_type - force user to use app type,
       #                                            rather than current app type set in the record
       def trigger_batch(limit: nil, alt_user: nil, alt_app_type: nil)
+        alt_app_type ||= alt_user&.app_type_id
+        alt_app_type = alt_app_type.id if alt_app_type.is_a?(Admin::AppType)
         Rails.logger.info "trigger batch job for #{self} - " \
                           "limit: #{limit}, alt_user: #{alt_user}, alt_app_type: #{alt_app_type}"
         HandleBatchJob.perform_later(to_s, limit:, user: alt_user, app_type: alt_app_type)

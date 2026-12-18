@@ -504,7 +504,7 @@ _fpa = {
 
       var url = '';
       if (data_master_id) {
-        url = '/masters/' + data_master_id;
+        url = _fpa.app_path('/masters/' + data_master_id);
       }
 
       var request_cache_version = encodeURIComponent(JSON.stringify(Object.keys(request_group_ids).sort()));
@@ -1631,7 +1631,7 @@ _fpa = {
   },
 
   load_template_version: function (template_version, rails_env, rebuild) {
-    var url = `/pages/${template_version}/template`;
+    var url = _fpa.app_path(`/pages/${template_version}/template`);
     var query = [];
     // The template body carries the CSP nonce of the session, so the session key gives each sign in its own
     // URL and the browser cache never serves a body stamped for an earlier session.
@@ -1737,9 +1737,6 @@ _fpa = {
     var current_user = _fpa.state.current_user, current_admin = _fpa.state.current_admin,
       controller_name = _fpa.state.controller_name, action_name = _fpa.state.action_name;
 
-    if (_fpa.state.current_user) {
-      window.localStorage.setItem('session_app_type_id', _fpa.state.current_user.app_type_id);
-    }
     _fpa.setup_ajax_state_updates();
     _fpa.loaded.preload();
     _fpa.handle_remotes();

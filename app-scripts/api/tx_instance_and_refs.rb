@@ -97,6 +97,7 @@ end
 def build_uri(target, path:, query: nil)
   query = URI.encode_www_form(query) if query
   path = path.gsub(' ', '%20')
+  path = "/app_types/#{target[:app_type]}#{path}" unless path.start_with?('/app_types/')
   uri_class = URI.const_get target[:protocol].upcase
   uri_class.build(host: target[:host], port: target[:port], path: path, query: query)
 end
@@ -104,16 +105,14 @@ end
 def query_merge_auth!(query, target)
   query.merge!(
     user_email: target[:username],
-    user_token: target[:token],
-    use_app_type: target[:app_type]
+    user_token: target[:token]
   )
 end
 
 def get(target, path, query = {})
   query = query.merge(
     user_email: target[:username],
-    user_token: target[:token],
-    use_app_type: target[:app_type]
+    user_token: target[:token]
   )
 
   uri = build_uri(target, path: path, query: query)
@@ -125,8 +124,7 @@ def post(target, path, query = {}, form = {})
 
   query = query.merge(
     user_email: target[:username],
-    user_token: target[:token],
-    use_app_type: target[:app_type]
+    user_token: target[:token]
   )
 
   uri = build_uri(target, path: path, query: query)

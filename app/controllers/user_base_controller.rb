@@ -56,9 +56,10 @@ class UserBaseController < ApplicationController
 
   include FilterUtils
   include ModelNaming
-  include AppTypeChange
 
   before_action :authenticate_user!
+  include AppTypeChange
+
   # The #secure_params method is memoized. This can cause specs to fail since they reuse controllers
   before_action -> { @secure_params = nil }
   # Ensure 2FA has been set up if required

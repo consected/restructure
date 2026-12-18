@@ -13,6 +13,8 @@ class HelpController < ApplicationController
 
   include HelpHelper
 
+  include AppTypeChange
+
   #
   # Show the default help page for the current authentication or guest
   def index

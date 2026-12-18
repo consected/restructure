@@ -2,6 +2,8 @@
 
 class Settings
   LogLevel = DefaultSettings::LogLevel
+  # Log persisted users.app_type_id changes with the initiating application frames.
+  LogUserAppTypeChanges = ENV['FPHS_LOG_USER_APP_TYPE_CHANGES'] == 'true'
   DefaultMigrationSchema = DefaultSettings::DefaultMigrationSchema
   DefaultSchemaOwner = ENV['FPHS_DEFAULT_SCHEMA_OWNER'].presence || DefaultSettings::DefaultSchemaOwner
   MigrationTimeoutSec = Rails.env.test? ? 10 : 120

@@ -17,7 +17,7 @@ EOF
   exit
 fi
 
-url="${app_server}/redcap/project_user_requests/${id}/request_records.json?project_id=${redcap_project}&server_url=${redcap_url}&use_app_type=${app_type}&user_email=${app_user_email}&user_token=${app_user_token}"
+url="${app_server}/app_types/${app_type}/redcap/project_user_requests/${id}/request_records.json?project_id=${redcap_project}&server_url=${redcap_url}&user_email=${app_user_email}&user_token=${app_user_token}"
 
 if [ "$DEBUG" ]; then
   echo "Getting redcap pull request results"

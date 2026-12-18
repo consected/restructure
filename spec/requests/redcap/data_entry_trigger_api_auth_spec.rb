@@ -52,7 +52,8 @@ RSpec.describe 'REDCap Data Entry Trigger endpoint (API token auth)', type: :req
   end
 
   it 'authenticates and responds OK to a real GET request using only user_email/user_token params' do
-    get '/redcap/project_user_requests/data_entry_trigger.json', params: valid_params
+    get namespaced_path(@authorized_user.app_type, '/redcap/project_user_requests/data_entry_trigger.json'),
+        params: valid_params
 
     expect(response).to have_http_status(:ok)
     expect(JSON.parse(response.body)['message']).to eq('OK')
@@ -75,13 +76,15 @@ RSpec.describe 'REDCap Data Entry Trigger endpoint (API token auth)', type: :req
   end
 
   it 'rejects the request when user_token is invalid' do
-    get '/redcap/project_user_requests/data_entry_trigger.json', params: valid_params(user_token: 'wrong-token')
+    get namespaced_path(@authorized_user.app_type, '/redcap/project_user_requests/data_entry_trigger.json'),
+        params: valid_params(user_token: 'wrong-token')
 
     expect(response).to have_http_status(:unauthorized)
   end
 
   it 'rejects the request when user_email is unknown' do
-    get '/redcap/project_user_requests/data_entry_trigger.json', params: valid_params(user_email: 'nobody@example.com')
+    get namespaced_path(@authorized_user.app_type, '/redcap/project_user_requests/data_entry_trigger.json'),
+        params: valid_params(user_email: 'nobody@example.com')
 
     expect(response).to have_http_status(:unauthorized)
   end
@@ -93,7 +96,8 @@ RSpec.describe 'REDCap Data Entry Trigger endpoint (API token auth)', type: :req
     allow_any_instance_of(Redcap::ProjectAdmin).to receive(:dynamic_storage).and_return(fake_storage)
     expect(fake_storage).to receive(:request_records).with(request_source: :api)
 
-    post '/redcap/project_user_requests/data_entry_trigger.json', params: valid_params
+    post namespaced_path(@authorized_user.app_type, '/redcap/project_user_requests/data_entry_trigger.json'),
+         params: valid_params
 
     expect(response).to have_http_status(:ok)
     expect(JSON.parse(response.body)['message']).to include('Records requested')

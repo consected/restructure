@@ -192,7 +192,8 @@ module MasterHandler
     return @index_cache_key if @index_cache_key
 
     upd_all = []
-    upd_all << "#{Application.server_cache_version}-#{current_user&.id}-#{controller_name}-#{action_name}"
+    upd_all << "#{Application.server_cache_version}-#{current_user&.id}-#{current_user&.app_type_id}-" \
+               "#{request.script_name}-#{controller_name}-#{action_name}"
     @master_objects.each do |m|
       upd_all << m.class.name
       upd_all << m.id
@@ -247,6 +248,7 @@ module MasterHandler
       current_admin&.id,
       paired_user&.id,
       app_type_id,
+      request.script_name,
       access_timestamps,
       Dynamic::TemplateVersionTokens.panel_chrome_token,
       freshness.tokens(include_activity_item_types: controller_name == 'activity_logs'),

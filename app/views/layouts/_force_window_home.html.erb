@@ -1,1 +1,1 @@
-<%= javascript_tag nonce: true do %>window.location.href="/";<% end %>
+<%= javascript_tag nonce: true do %>window.location.href=<%= root_path.to_json.html_safe %>;<% end %>

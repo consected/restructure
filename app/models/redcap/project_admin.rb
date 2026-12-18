@@ -605,7 +605,9 @@ module Redcap
     # of the user configured to submit these requests (see #data_entry_trigger_setup_info).
     # @return [String]
     def data_entry_trigger_url
-      "#{Settings::BaseUrl}/redcap/project_user_requests/data_entry_trigger.json" \
+      ref_data_app_type_name = Settings::FilestoreAdminAppType
+      "#{Settings::BaseUrl.chomp('/')}#{AppTypeNamespaceMiddleware.namespace_for(ref_data_app_type_name)}" \
+        '/redcap/project_user_requests/data_entry_trigger.json' \
         "?user_email=#{CGI.escape(Settings::RedcapDetUserEmail)}&user_token=<user API token>" \
         "&internal_project_token=#{internal_project_token}"
     end
