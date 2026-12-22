@@ -7,7 +7,7 @@ _fpa.reports_custom_handling.add_handler_implementation('sidebar_hash_content_li
     const target = 'table td[data-col-type] a';
     const is_content_link = function (link) {
       const href = $(link).attr('href');
-      return typeof href === 'string' && _fpa.app_relative_path(href).indexOf('/content') === 0;
+      return typeof href === 'string' && _fpa.app_paths.app_relative_path(href).indexOf('/content') === 0;
     };
     $(target).filter(function () {
       return is_content_link(this);

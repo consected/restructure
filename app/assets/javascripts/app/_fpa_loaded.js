@@ -114,7 +114,7 @@ _fpa.loaded.default = function () {
     if (!viewed) {
       var help_icon = $('a[data-target="#help-sidebar"]');
       var help_href = help_icon.attr('href');
-      help_icon.attr('href', _fpa.app_path('/help/user_reference/main/first_login.md?display_as=embedded')).click()
+      help_icon.attr('href', _fpa.app_paths.app_path('/help/user_reference/main/first_login.md?display_as=embedded')).click()
       window.setTimeout(function () {
         help_icon.attr('href', help_href);
       })
@@ -202,7 +202,7 @@ _fpa.loaded.default = function () {
 
     // Prevent the page-transition overlay for links that trigger file downloads
     // (NFS store downloads, CSV exports, admin attachment downloads, or any link with download attribute)
-    var relative_href = _fpa.app_relative_path(href);
+    var relative_href = _fpa.app_paths.app_relative_path(href);
     var is_download = relative_href.indexOf('/nfs_store/downloads/') >= 0 ||
       href.match(/\.(csv|ics)(\?|$)/) ||
       relative_href.indexOf('/attachment') >= 0 ||
@@ -263,7 +263,7 @@ _fpa.loaded.default = function () {
     if (!$('body').hasClass('prevent-page-change')) return;
 
     if (_fpa.page_transition_callback) _fpa.page_transition_callback();
-    history.pushState(null, null, _fpa.app_path(document.referrer));
+    history.pushState(null, null, document.referrer);
   })
 
   $('a.on-loaded-auto-click').not('[disabled], .clicked-on-loaded-auto-click').each(function () {

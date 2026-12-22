@@ -54,14 +54,14 @@ describe 'template version token cache-poisoning prevention', js: true, driver: 
   # Make an authenticated GET to the template endpoint from the current browser session
   # and return the Cache-Control response header value as a Ruby string.
   # Uses fetch() with `credentials: 'same-origin'` so the session cookie is sent.
-  # The path goes through _fpa.app_path, since the token is only valid in the page's app type namespace.
+  # The path goes through _fpa.app_paths.app_path, since the token is only valid in the page's app type namespace.
   # Uses `cache: 'no-store'` on the fetch itself so the browser cache does not serve a
   # previously stored response for this test assertion.
   def fetch_template_cache_control(token)
     page.evaluate_async_script(<<~JS)
       var done = arguments[arguments.length - 1];
       var sessionKey = _fpa.template_config_session_key();
-      fetch(_fpa.app_path('/pages/#{token}/template') + '?s=' + encodeURIComponent(sessionKey), {
+      fetch(_fpa.app_paths.app_path('/pages/#{token}/template') + '?s=' + encodeURIComponent(sessionKey), {
         method: 'GET',
         credentials: 'same-origin',
         cache: 'no-store'

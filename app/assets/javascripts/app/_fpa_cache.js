@@ -134,7 +134,7 @@ _fpa.cache_class = class {
     const _this = this;
     this.log(`Getting definition: ${name}`);
 
-    $.ajax(_fpa.app_path(`/definitions/${name}`), {
+    $.ajax(_fpa.app_paths.app_path(`/definitions/${name}`), {
       success: function (data) {
         _this.store(name, data);
         if (callback) callback();
@@ -152,7 +152,7 @@ _fpa.cache_class = class {
     const _this = this;
     this.log(`Getting definitions: ${str_names}`);
 
-    $.ajax(_fpa.app_path('/definitions'), {
+    $.ajax(_fpa.app_paths.app_path('/definitions'), {
       method: 'post',
       data: {
         names: str_names

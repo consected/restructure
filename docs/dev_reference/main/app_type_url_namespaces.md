@@ -51,8 +51,10 @@ cross-tab effect applies only to admin pages. Admin/user sign-in matching is tra
 
 ## Front end
 
-`_fpa_app_paths.js` provides `_fpa.app_path(path)`, `_fpa.app_relative_path(path)` and
-`_fpa.current_app_namespace()`. Use `_fpa.app_path` for any absolute app path built in JavaScript.
+`_fpa_app_paths.js` provides `_fpa.app_paths.app_path(path)`,
+`_fpa.app_paths.app_relative_path(path)`, `_fpa.app_paths.current_app_namespace()` and
+`_fpa.app_paths.is_unscoped(path)`. Use `_fpa.app_paths.app_path` for any absolute app path built
+in JavaScript.
 The shared setup partial sends the server's unscoped-path configuration to the browser on both
 signed-out and signed-in pages; the JavaScript reads it at call time and does not maintain a
 duplicate list. Without the configuration, client paths are treated as app-scoped.

@@ -953,7 +953,7 @@ _fpa.form_utils = {
 
     inner.each(function () {
       var href = $(this).attr('href');
-      var relative_href = href ? _fpa.app_relative_path(href) : '';
+      var relative_href = href ? _fpa.app_paths.app_relative_path(href) : '';
       if (
         href &&
         relative_href.indexOf('/nfs_store/downloads') >= 0 &&

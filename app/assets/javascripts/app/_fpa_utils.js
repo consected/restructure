@@ -761,7 +761,7 @@ _fpa.utils.beep = function () {
   if (time_diff < no_more_than) return;
 
   window.localStorage.setItem('beep_last_reset', String(time_now));
-  const snd = new Audio(_fpa.app_path('/sounds/session-warning-beep.wav'));
+  const snd = new Audio('/sounds/session-warning-beep.wav');
   snd.play();
 }
 
@@ -840,6 +840,6 @@ _fpa.utils.embedded_report = function (repname, alt_data) {
     console.error(referring_record);
     return `<div class="tag-embedded-report--error" id="tag_embedded_report_results-${divid}-missing-data">Cannot load report - missing data</div>`;
   }
-  var res = `<div class="tag-embedded-report tag_embedded_report_results-${repname}" id="${divid}"><a ${htags} href="${_fpa.app_path(`/reports/${repname}?embed=true&part=results&${search_attrs}&commit=table`)}" class="on-postprocess-click">loading...</a></div>`;
+  var res = `<div class="tag-embedded-report tag_embedded_report_results-${repname}" id="${divid}"><a ${htags} href="${_fpa.app_paths.app_path(`/reports/${repname}?embed=true&part=results&${search_attrs}&commit=table`)}" class="on-postprocess-click">loading...</a></div>`;
   return res;
 }

@@ -32,26 +32,26 @@ describe('app namespace paths', function () {
   });
 
   it('reads the namespace from the current pathname', function () {
-    expect(_fpa.current_app_namespace()).toBe('/app_types/study-info');
+    expect(_fpa.app_paths.current_app_namespace()).toBe('/app_types/study-info');
 
     window.history.pushState({}, '', '/masters/search');
-    expect(_fpa.current_app_namespace()).toBe('');
+    expect(_fpa.app_paths.current_app_namespace()).toBe('');
   });
 
   it('preserves percent-encoded app type names while rewriting and relativizing paths', function () {
     window.history.pushState({}, '', '/app_types/test%20esign/masters/search');
 
-    expect(_fpa.current_app_namespace()).toBe('/app_types/test%20esign');
-    expect(_fpa.app_path('/masters/search')).toBe('/app_types/test%20esign/masters/search');
-    expect(_fpa.app_path('/app_types/test%20esign/reports')).toBe('/app_types/test%20esign/reports');
-    expect(_fpa.app_relative_path('/app_types/test%20esign/content/help.md'))
+    expect(_fpa.app_paths.current_app_namespace()).toBe('/app_types/test%20esign');
+    expect(_fpa.app_paths.app_path('/masters/search')).toBe('/app_types/test%20esign/masters/search');
+    expect(_fpa.app_paths.app_path('/app_types/test%20esign/reports')).toBe('/app_types/test%20esign/reports');
+    expect(_fpa.app_paths.app_relative_path('/app_types/test%20esign/content/help.md'))
       .toBe('/content/help.md');
   });
 
   it('adds the current namespace once and preserves query strings and fragments', function () {
-    expect(_fpa.app_path('/reports/summary?sort=name#results'))
+    expect(_fpa.app_paths.app_path('/reports/summary?sort=name#results'))
       .toBe('/app_types/study-info/reports/summary?sort=name#results');
-    expect(_fpa.app_path('/app_types/study-info/reports/summary'))
+    expect(_fpa.app_paths.app_path('/app_types/study-info/reports/summary'))
       .toBe('/app_types/study-info/reports/summary');
   });
 
@@ -64,7 +64,7 @@ describe('app namespace paths', function () {
       'mailto:support@example.test',
       'data:text/plain,hello'
     ].forEach(function (path) {
-      expect(_fpa.app_path(path)).toBe(path);
+      expect(_fpa.app_paths.app_path(path)).toBe(path);
     });
   });
 
@@ -77,7 +77,7 @@ describe('app namespace paths', function () {
       '/pages/version.json',
       '/handlebars-test/gen-abc123/templates/x.js'
     ].forEach(function (path) {
-      expect(_fpa.app_path(path)).toBe(path);
+      expect(_fpa.app_paths.app_path(path)).toBe(path);
     });
   });
 
@@ -95,7 +95,7 @@ describe('app namespace paths', function () {
       '/robots.txt',
       '/child_error_reporter'
     ].forEach(function (path) {
-      expect(_fpa.app_path(path)).toBe('/app_types/study-info' + path);
+      expect(_fpa.app_paths.app_path(path)).toBe('/app_types/study-info' + path);
     });
   });
 
@@ -108,18 +108,34 @@ describe('app namespace paths', function () {
       '/handlebars-test/templates/x.js',
       '/reports/summary'
     ].forEach(function (path) {
-      expect(_fpa.app_path(path)).toBe('/app_types/study-info' + path);
+      expect(_fpa.app_paths.app_path(path)).toBe('/app_types/study-info' + path);
     });
   });
 
   it('uses strict end anchors matching the server paths', function () {
-    expect(_fpa.app_path('/pages/version\n')).toBe('/app_types/study-info/pages/version\n');
+    expect(_fpa.app_paths.app_path('/pages/version\n')).toBe('/app_types/study-info/pages/version\n');
   });
 
   it('strips only the current namespace from paths being inspected', function () {
-    expect(_fpa.app_relative_path('/app_types/study-info/content/help.md?display=1'))
+    expect(_fpa.app_paths.app_relative_path('/app_types/study-info/content/help.md?display=1'))
       .toBe('/content/help.md?display=1');
-    expect(_fpa.app_relative_path('/reports/summary')).toBe('/reports/summary');
+    expect(_fpa.app_paths.app_relative_path('/reports/summary')).toBe('/reports/summary');
+  });
+
+  it('exposes unscoped matching and keeps the configured paths lazy', function () {
+    expect(_fpa.app_paths.is_unscoped('/users/sign_in')).toBe(true);
+
+    _fpa.state.app_type_unscoped_paths = { prefixes: ['/reports'], patterns: [] };
+    expect(_fpa.app_paths.is_unscoped('/reports/summary')).toBe(true);
+    expect(_fpa.app_paths.is_unscoped('/users/sign_in')).toBe(false);
+  });
+
+  it('provides the path helpers only through app_paths', function () {
+    expect(_fpa.current_app_namespace).toBeUndefined();
+    expect(_fpa.app_path).toBeUndefined();
+    expect(_fpa.app_relative_path).toBeUndefined();
+    expect(Handlebars.helpers.app_path('/masters/search'))
+      .toBe('/app_types/study-info/masters/search');
   });
 
   it('normalizes links, rendered form actions, and AJAX request URLs', function () {
@@ -134,12 +150,25 @@ describe('app namespace paths', function () {
     expect(options.url).toBe('/app_types/study-info/masters/12.json');
   });
 
-  it('rewrites links on mousedown so opening them in another tab retains the namespace', function () {
-    var $link = $('<a href="/masters/12">master</a>').appendTo(document.body);
+  it('sets up namespaced link and AJAX handlers idempotently', function () {
+    _fpa.app_paths.setup();
+    _fpa.app_paths.setup();
 
+    var $link = $('<a href="/masters/12">master</a>').appendTo(document.body);
     $link.trigger('mousedown');
 
     expect($link.attr('href')).toBe('/app_types/study-info/masters/12');
+
+    var beforeSendCalled = false;
+    $.ajax({
+      url: '/masters/12.json',
+      beforeSend: function (_xhr, settings) {
+        beforeSendCalled = true;
+        expect(settings.url.indexOf('/app_types/study-info/masters/12.json')).toBe(0);
+        return false;
+      }
+    });
+    expect(beforeSendCalled).toBe(true);
     $link.remove();
   });
 });

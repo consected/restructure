@@ -31,7 +31,7 @@ _fpa.loaded.two_factor_timeout = {
   },
 
   sign_out_and_redirect({ signInPath, signOutPath, csrfToken }) {
-    const redirectPath = _fpa.app_path(this.safe_path(signInPath, '/users/sign_in'));
+    const redirectPath = this.safe_path(signInPath, '/users/sign_in');
     const safeSignOutPath = this.safe_path(signOutPath, null);
 
     if (!safeSignOutPath) {

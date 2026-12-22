@@ -118,7 +118,7 @@ _fpa.postprocessors = {
         for (var i in drf) {
           if (drf.hasOwnProperty(i) && drf[i].from_record_type_us)
             _fpa.send_ajax_request(
-              _fpa.app_path('/masters/' +
+              _fpa.app_paths.app_path('/masters/' +
               drf[i].from_record_master_id +
               '/' +
               drf[i].from_record_type_us.replace('__', '/') +
@@ -336,23 +336,23 @@ _fpa.postprocessors = {
       if (master_id_list && master_id_list.replace(/ /g, '').length > 1) {
         if (prevent)
           window.history.pushState(
-            { html: _fpa.app_path('/masters/search?utf8=✓&nav_q_id=' + master_id_list), pageTitle: document.title },
+            { html: _fpa.app_paths.app_path('/masters/search?utf8=✓&nav_q_id=' + master_id_list), pageTitle: document.title },
             '',
-            _fpa.app_path('/masters/search?utf8=✓&nav_q_id=' + master_id_list)
+            _fpa.app_paths.app_path('/masters/search?utf8=✓&nav_q_id=' + master_id_list)
           );
       } else if (ext_id_field && ext_id_list && ext_id_list.length > 1) {
         if (prevent)
           window.history.pushState(
             {
-              html: _fpa.app_path('/masters/search?utf8=✓&external_id[' + ext_id_field + ']=' + ext_id_list),
+              html: _fpa.app_paths.app_path('/masters/search?utf8=✓&external_id[' + ext_id_field + ']=' + ext_id_list),
               pageTitle: document.title,
             },
             '',
-            _fpa.app_path('/masters/search?utf8=✓&external_id[' + ext_id_field + ']=' + ext_id_list)
+            _fpa.app_paths.app_path('/masters/search?utf8=✓&external_id[' + ext_id_field + ']=' + ext_id_list)
           );
       } else {
         if (prevent)
-          window.history.pushState({ html: _fpa.app_path('/masters/search'), pageTitle: document.title }, '', _fpa.app_path('/masters/search'));
+          window.history.pushState({ html: _fpa.app_paths.app_path('/masters/search'), pageTitle: document.title }, '', _fpa.app_paths.app_path('/masters/search'));
       }
     }
   },

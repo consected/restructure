@@ -264,7 +264,7 @@ _fpa.postprocessors_reports = {
         block.find(this).parents('tr').first().addClass('item-selected');
       });
       block.find('td[data-col-type="master_id"]').on('click', function () {
-        window.open(_fpa.app_path('/masters/' + $(this).html().trim()), "_blank");
+        window.open(_fpa.app_paths.app_path('/masters/' + $(this).html().trim()), "_blank");
         block.find('.item-selected').removeClass('item-selected');
         $(this).addClass('item-selected');
       }).addClass('hover-link');
@@ -273,7 +273,7 @@ _fpa.postprocessors_reports = {
         var field = _fpa.state.alternative_id_fields[i];
 
         block.find('td[data-col-type="' + field + '"]').on('click', function () {
-          window.open(_fpa.app_path('/masters/' + $(this).html().trim() + '?type=' + $(this).attr('data-col-type')), "_blank");
+          window.open(_fpa.app_paths.app_path('/masters/' + $(this).html().trim() + '?type=' + $(this).attr('data-col-type')), "_blank");
           block.find('.item-selected').removeClass('item-selected');
           block.find(this).addClass('item-selected');
         }).addClass('hover-link');

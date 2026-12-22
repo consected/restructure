@@ -22,7 +22,7 @@ _fpa.postprocessors_help = {
         if (href[0] != '/' && href.indexOf('http') != 0 && href.indexOf('mailto:') != 0) {
           href = data_doc_path + '/' + href;
         }
-        var relative_href = _fpa.app_relative_path(href);
+        var relative_href = _fpa.app_paths.app_relative_path(href);
         if (relative_href.indexOf('/help') == 0 && href.indexOf('#open-in-new-tab') < 0) {
           $(this).attr('data-remote', 'true')
           if (href.indexOf('display_as=embedded') < 0) {
@@ -41,11 +41,11 @@ _fpa.postprocessors_help = {
             }
             $(this).attr('href', href);
           }
-          $(this).attr('href', _fpa.app_path($(this).attr('href')));
+          $(this).attr('href', _fpa.app_paths.app_path($(this).attr('href')));
           $(this).attr('data-working-target', '#help-sidebar-body')
         }
         else {
-          $(this).attr('href', _fpa.app_path(href));
+          $(this).attr('href', _fpa.app_paths.app_path(href));
           $(this).attr('target', '_blank');
         }
       });
@@ -56,7 +56,7 @@ _fpa.postprocessors_help = {
       if (src[0] != '/' && src.indexOf('http') != 0) {
         src = data_doc_path + '/' + src;
       }
-      $(this).attr('src', _fpa.app_path(src));
+      $(this).attr('src', _fpa.app_paths.app_path(src));
     });
 
     block
@@ -147,7 +147,7 @@ _fpa.postprocessors_help = {
           return;
         }
 
-        var relative_href = _fpa.app_relative_path(href);
+        var relative_href = _fpa.app_paths.app_relative_path(href);
         if (relative_href.indexOf('/content/') == 0 || relative_href.indexOf('/help/') == 0) {
           href = `${href}#open-in-sidebar`;
           var changed = true;
@@ -160,7 +160,7 @@ _fpa.postprocessors_help = {
         }
 
         if (changed) {
-          $link.attr('href', _fpa.app_path(href));
+          $link.attr('href', _fpa.app_paths.app_path(href));
           _fpa.form_utils.setup_extra_actions($parent);
         }
       })
