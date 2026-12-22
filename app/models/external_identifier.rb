@@ -17,6 +17,7 @@ class ExternalIdentifier < ActiveRecord::Base
   validates :min_id, presence: true, numericality: { greater_than_or_equal_to: 0 }, unless: :alphanumeric?
   validates :max_id, presence: true, numericality: { greater_than_or_equal_to: 0 }, unless: :alphanumeric?
   validate :name_format_correct
+  validate :validate_field_names
   validate :config_uniqueness
   validate :id_range_correct
   after_validation :implementation_table_tests
@@ -323,6 +324,8 @@ class ExternalIdentifier < ActiveRecord::Base
 
   def implementation_table_tests
     return if name.blank? || external_id_attribute.blank?
+    # Invalid names are already reported by validation, and the table lookup would not be meaningful
+    return if errors[:name].any? || errors[:external_id_attribute].any?
 
     return unless Admin::MigrationGenerator.table_or_view_exists?(name) &&
                   !Admin::MigrationGenerator.table_column_names(name).include?(external_id_attribute.to_s)
@@ -333,6 +336,13 @@ class ExternalIdentifier < ActiveRecord::Base
 
   def field_list
     "#{external_id_attribute} #{extra_fields}"
+  end
+
+  # Adds errors for an invalid identifier attribute (a single name) or invalid extra fields. The name is the
+  # table name, so the shared validate_table_name checks it.
+  def validate_field_names
+    validate_single_name(:external_id_attribute, external_id_attribute)
+    validate_field_name_list(:extra_fields, extra_fields)
   end
 
   def all_implementation_fields(ignore_errors: true, only_real: false)
@@ -351,9 +361,9 @@ class ExternalIdentifier < ActiveRecord::Base
     errors.add(:max_id, 'must be greater than min id') unless max_id.nil? || (max_id && max_id > min_id)
   end
 
+  # The name format (lowercase, underscored, DB table name) is checked by the shared validate_table_name
   def name_format_correct
     errors.add :name, "must not be #{name}" if ['externals', 'exts'].include?(name.downcase)
-    errors.add :name, 'must be a lowercase, underscored, DB table name' unless name.downcase.ns_underscore == name
     unless name.to_sym == model_association_name
       errors.add :name, 'not acceptable - must be plural and avoid numbers after underscores in names'
     end
