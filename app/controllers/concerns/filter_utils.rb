@@ -34,11 +34,12 @@ module FilterUtils
 
         # Handle likes and nulls
         if v&.end_with?('%')
-          likes[0] += ' AND ' if likes.length > 1
+          likes[0] += ' AND ' if likes[0].present?
           likes[0] += "#{k} LIKE ?"
           likes << v.gsub('_', '\\_')
           p.delete(k)
         elsif v&.index(/is (not )?null/)
+          likes[0] += ' AND ' if likes[0].present?
           likes[0] += "#{k} #{v}"
           p.delete(k)
         end

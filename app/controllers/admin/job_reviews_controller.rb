@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class Admin::JobReviewsController < AdminController
-  helper_method :queue_options, :job_summary
+  helper_method :queue_options, :running_time_column, :job_summary
   #
   # Restart all failed jobs
   def restart_failed_jobs
@@ -29,12 +29,13 @@ class Admin::JobReviewsController < AdminController
   def filters
     {
       queue: Messaging::JobReview::ValidQueues,
-      failed: %w[true false]
+      failed: %w[true false],
+      locked: %w[true false]
     }
   end
 
   def filters_on
-    %i[queue failed]
+    %i[queue failed locked]
   end
 
   def default_index_order
@@ -57,7 +58,22 @@ class Admin::JobReviewsController < AdminController
                           'is null'
                         end
     end
+
+    if res[:locked].blank?
+      res.delete(:locked)
+    else
+      res[:locked_at] = if res[:locked] == 'true'
+                          'is not null'
+                        else
+                          'is null'
+                        end
+    end
     res
+  end
+
+  def non_column_filter_keys
+    # Keep the filter alias for the UI, but exclude it from the database conditions.
+    [:locked]
   end
 
   def no_edit
@@ -76,6 +92,16 @@ class Admin::JobReviewsController < AdminController
 
   def index_params
     %i[id priority attempts handler run_at locked_at failed failed_at locked_by queue created_at updated_at last_error]
+  end
+
+  def extra_index_columns
+    { running_time_column: 'Running time' }
+  end
+
+  def running_time_column(list_item)
+    return unless list_item.locked_at
+
+    helpers.time_ago_in_words(list_item.locked_at)
   end
 
   def permitted_params

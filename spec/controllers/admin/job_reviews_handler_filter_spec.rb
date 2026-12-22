@@ -126,4 +126,89 @@ RSpec.describe Admin::JobReviewsController, type: :controller do
       expect(assigns(:messaging__job_reviews).to_a).to be_empty
     end
   end
+
+  describe 'GET #index with locked-job filters' do
+    render_views
+    before_each_login_admin
+
+    it 'returns only locked jobs that have not failed' do
+      locked_job = Delayed::Job.create!(
+        handler: "--- !ruby/object:RecurringBatchTask\nrunning\n",
+        run_at: 1.hour.from_now,
+        locked_at: 5.minutes.ago
+      )
+      unlocked_job = Delayed::Job.create!(
+        handler: "--- !ruby/object:RecurringBatchTask\nqueued\n",
+        run_at: 1.hour.from_now
+      )
+      failed_job = Delayed::Job.create!(
+        handler: "--- !ruby/object:RecurringBatchTask\nfailed\n",
+        run_at: 1.hour.from_now,
+        locked_at: 1.minute.ago,
+        failed_at: Time.current
+      )
+
+      get :index, params: { filter: { locked: 'true', failed: 'false' } }
+
+      expect(response).to be_successful
+      job_ids = assigns(:messaging__job_reviews).pluck(:id)
+      expect(job_ids).to include(locked_job.id)
+      expect(job_ids).not_to include(unlocked_job.id, failed_job.id)
+      hidden_filters = response.parsed_body.css('input[type="hidden"]').to_h do |input|
+        [input['name'], input['value']]
+      end
+      expect(hidden_filters).to include('filter[locked]' => 'true', 'filter[failed]' => 'false')
+    end
+
+    it 'returns only unlocked jobs when locked is false' do
+      locked_job = Delayed::Job.create!(
+        handler: "--- !ruby/object:RecurringBatchTask\nrunning\n",
+        run_at: 1.hour.from_now,
+        locked_at: 5.minutes.ago
+      )
+      unlocked_job = Delayed::Job.create!(
+        handler: "--- !ruby/object:RecurringBatchTask\nqueued\n",
+        run_at: 1.hour.from_now
+      )
+
+      get :index, params: { filter: { locked: 'false' } }
+
+      expect(response).to be_successful
+      job_ids = assigns(:messaging__job_reviews).pluck(:id)
+      expect(job_ids).to include(unlocked_job.id)
+      expect(job_ids).not_to include(locked_job.id)
+    end
+
+    it 'renders running time for locked jobs and leaves it blank for unlocked jobs' do
+      locked_job = Delayed::Job.create!(
+        handler: "--- !ruby/object:RecurringBatchTask\nrunning\n",
+        run_at: 1.hour.from_now,
+        locked_at: 5.minutes.ago
+      )
+      unlocked_job = Delayed::Job.create!(
+        handler: "--- !ruby/object:RecurringBatchTask\nqueued\n",
+        run_at: 1.hour.from_now
+      )
+
+      get :index
+
+      expect(response).to be_successful
+      document = response.parsed_body
+      locked_cell = document.at_css("#admin-item-#{locked_job.id} [data-extra-index-col='Running time']")
+      unlocked_cell = document.at_css("#admin-item-#{unlocked_job.id} [data-extra-index-col='Running time']")
+
+      expect(locked_cell.text.strip).to eq('5 minutes')
+      expect(unlocked_cell.text.strip).to be_empty
+    end
+
+    it 'links to the filter for locked jobs that have not failed' do
+      get :index
+
+      expect(response).to be_successful
+      document = response.parsed_body
+      link = document.css('.job-review-summary__counts a').map { |anchor| Rack::Utils.parse_nested_query(URI(anchor['href']).query).fetch('filter', {}) }
+
+      expect(link).to include(hash_including('locked' => 'true', 'failed' => 'false'))
+    end
+  end
 end
