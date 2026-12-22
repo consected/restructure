@@ -146,5 +146,18 @@ RSpec.describe DelayedJobExtras do
       res = Delayed::Job.lookup_jobs_by(job_class: 'SomeTestJob', ref_record: ref_record)
       expect(res.pluck(:id)).to include(job.id)
     end
+
+    it 'does not match a job for a record whose id starts with the same digits' do
+      job_other = create_job_with_handler(<<~YAML)
+        --- !ruby/object:ActiveJob::QueueAdapters::DelayedJobAdapter::JobWrapper
+        job_data:
+          arguments:
+          - _aj_globalid: gid://#{Settings::GlobalIdPrefix}/Admin::AppType/420
+      YAML
+      ref_record = instance_double('Admin::AppType', class: Admin::AppType, id: 42)
+
+      res = Delayed::Job.lookup_jobs_by(ref_record: ref_record)
+      expect(res.pluck(:id)).not_to include(job_other.id)
+    end
   end
 end

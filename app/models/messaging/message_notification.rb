@@ -374,10 +374,7 @@ module Messaging
     # returned for notification 12.
     # @return [Delayed::Job, nil]
     def background_job
-      gid = to_global_id.to_s
-      Delayed::Job.lookup_jobs_by(ref_record: self).order(:id).detect do |job|
-        job.handler.match?(/^\s*- _aj_globalid: #{Regexp.escape(gid)}$/)
-      end
+      Delayed::Job.lookup_jobs_by(ref_record: self).order(:id).first
     end
 
     #
