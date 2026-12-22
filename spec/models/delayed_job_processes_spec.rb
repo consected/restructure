@@ -1,122 +1,79 @@
 # frozen_string_literal: true
 
-# These specs verify worker registration, heartbeat freshness, removal, counting,
-# best-effort pruning, worker metadata, and graceful degradation on cache errors.
-
+# Specs for recording delayed_job worker processes in the database: registration,
+# heartbeats, unregistering, which workers count as live, and never raising into a worker.
 require 'rails_helper'
 
-RSpec.describe DelayedJobProcesses, type: :model do
-  let(:cache) { ActiveSupport::Cache::MemoryStore.new }
-  let(:storage) do
-    described_class::MemcachedStore.new(
-      cache: cache,
-      live_window: 10.seconds,
-      clock: -> { @now }
-    )
-  end
+RSpec.describe DelayedJobProcesses do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:worker) do
-    {
-      worker_id: 'worker-one',
-      hostname: 'worker-host',
-      pid: 1234,
-      queues: %w[default urgent],
-      started_at: @now
-    }
+    { worker_id: 'host-a:100', hostname: 'host-a', pid: 100, queues: ['default'], started_at: Time.current }
   end
 
-  before do
-    @now = Time.zone.parse('2026-01-01 12:00:00')
-    described_class.store = storage
-  end
-  after { described_class.reset_store! }
+  before { described_class.live_window = 1.minute }
 
-  it 'returns a worker after registration' do
+  after { described_class.live_window = nil }
+
+  it 'lists a registered worker with its hostname, pid and queues' do
     described_class.register(**worker)
 
-    expect(described_class.live_workers).to contain_exactly(
-      a_hash_including(
-        'worker_id' => 'worker-one',
-        'hostname' => 'worker-host',
-        'pid' => 1234,
-        'queues' => %w[default urgent],
-        'started_at' => @now,
-        'last_heartbeat_at' => @now
-      )
-    )
+    expect(described_class.count).to eq(1)
+    expect(described_class.live_workers.first).to include('worker_id' => 'host-a:100', 'hostname' => 'host-a',
+                                                          'pid' => 100, 'queues' => ['default'])
   end
 
-  it 'updates last-seen time when a worker heartbeats' do
+  it 'keeps one row when the same worker registers again' do
     described_class.register(**worker)
-    @now += 3.seconds
+    described_class.register(**worker)
 
-    described_class.heartbeat(worker_id: worker[:worker_id])
-
-    expect(described_class.live_workers.first['last_heartbeat_at']).to eq(@now)
-    expect(described_class.live_workers.first['started_at']).to eq(worker[:started_at])
+    expect(DelayedJobProcess.where(worker_id: 'host-a:100').count).to eq(1)
   end
 
-  it 'excludes workers whose last heartbeat is outside the live window' do
+  it 'keeps a worker live while its heartbeats fall inside the live window' do
     described_class.register(**worker)
-    @now += 11.seconds
 
-    expect(described_class.live_workers).to be_empty
+    travel 50.seconds
+    described_class.heartbeat(**worker)
+    travel 50.seconds
+
+    expect(described_class.count).to eq(1)
+  end
+
+  it 'drops a worker whose heartbeats have stopped' do
+    described_class.register(**worker)
+
+    travel 2.minutes
+
     expect(described_class.count).to eq(0)
+    expect(described_class.live_workers).to be_empty
+  end
+
+  it 'restores a worker row when a heartbeat finds it missing' do
+    described_class.heartbeat(**worker)
+
+    expect(described_class.count).to eq(1)
   end
 
   it 'removes a worker when it unregisters' do
     described_class.register(**worker)
 
-    described_class.unregister(worker_id: worker[:worker_id])
+    described_class.unregister(worker_id: 'host-a:100')
 
-    expect(described_class.live_workers).to be_empty
+    expect(described_class.count).to eq(0)
   end
 
-  it 'counts only registered live workers' do
+  it 'deletes stale rows when another worker registers' do
     described_class.register(**worker)
-    described_class.register(**worker, worker_id: 'worker-two', pid: 5678)
+    travel 2.minutes
+    described_class.register(**worker, worker_id: 'host-b:200', hostname: 'host-b', pid: 200)
 
-    expect(described_class.count).to eq(2)
+    expect(DelayedJobProcess.where(worker_id: 'host-a:100')).to be_empty
   end
 
-  it 'returns an empty list rather than raising when cache reads fail' do
-    allow(cache).to receive(:read).and_raise(StandardError, 'cache unavailable')
+  it 'does not raise when the database write fails, so a worker keeps processing jobs' do
+    allow(DelayedJobProcess).to receive(:upsert).and_raise(ActiveRecord::StatementInvalid, 'boom')
 
-    expect(described_class.live_workers).to eq([])
-  end
-
-  it 'returns live workers and counts them when pruning cannot acquire the index lock' do
-    described_class.register(**worker, worker_id: 'expired-worker', pid: 5678)
-    described_class.register(**worker)
-    @now += 11.seconds
-    storage.heartbeat(worker_id: worker[:worker_id])
-    cache.write(storage.class::INDEX_LOCK_KEY, 'held')
-    stub_const('DelayedJobProcesses::MemcachedStore::INDEX_LOCK_TIMEOUT', 0.seconds)
-
-    aggregate_failures do
-      expect(described_class.live_workers.pluck('worker_id')).to eq(['worker-one'])
-      expect(described_class.count).to eq(1)
-    end
-  end
-
-  it 'prunes expired worker IDs while registering a worker' do
-    described_class.register(**worker)
-    @now += 11.seconds
-
-    described_class.register(**worker, worker_id: 'worker-two', pid: 5678)
-
-    expect(cache.read(storage.class::INDEX_KEY)).to eq(['worker-two'])
-  end
-
-  it 'returns the expected worker attribute keys' do
-    allow(Socket).to receive(:gethostname).and_return('worker-host')
-    allow(Delayed::Worker).to receive(:queues).and_return(%w[default urgent])
-
-    expect(described_class.current_worker_attributes.keys).to contain_exactly(
-      :worker_id,
-      :hostname,
-      :pid,
-      :queues,
-      :started_at
-    )
+    expect { described_class.register(**worker) }.not_to raise_error
   end
 end

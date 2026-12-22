@@ -9037,6 +9037,71 @@ CREATE TABLE ml_app.copy_player_infos (
 
 
 --
+-- Name: delayed_job_processes; Type: TABLE; Schema: ml_app; Owner: -
+--
+
+CREATE TABLE ml_app.delayed_job_processes (
+    id bigint NOT NULL,
+    worker_id character varying NOT NULL,
+    hostname character varying,
+    pid integer,
+    queues character varying[] DEFAULT '{}'::character varying[],
+    started_at timestamp(6) without time zone NOT NULL,
+    last_heartbeat_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: delayed_job_processes_id_seq; Type: SEQUENCE; Schema: ml_app; Owner: -
+--
+
+CREATE SEQUENCE ml_app.delayed_job_processes_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: delayed_job_processes_id_seq; Type: SEQUENCE OWNED BY; Schema: ml_app; Owner: -
+--
+
+ALTER SEQUENCE ml_app.delayed_job_processes_id_seq OWNED BY ml_app.delayed_job_processes.id;
+
+
+--
+-- Name: delayed_job_processes id; Type: DEFAULT; Schema: ml_app; Owner: -
+--
+
+ALTER TABLE ONLY ml_app.delayed_job_processes ALTER COLUMN id SET DEFAULT nextval('ml_app.delayed_job_processes_id_seq'::regclass);
+
+
+--
+-- Name: delayed_job_processes delayed_job_processes_pkey; Type: CONSTRAINT; Schema: ml_app; Owner: -
+--
+
+ALTER TABLE ONLY ml_app.delayed_job_processes
+    ADD CONSTRAINT delayed_job_processes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: index_delayed_job_processes_on_last_heartbeat_at; Type: INDEX; Schema: ml_app; Owner: -
+--
+
+CREATE INDEX index_delayed_job_processes_on_last_heartbeat_at ON ml_app.delayed_job_processes USING btree (last_heartbeat_at);
+
+
+--
+-- Name: index_delayed_job_processes_on_worker_id; Type: INDEX; Schema: ml_app; Owner: -
+--
+
+CREATE UNIQUE INDEX index_delayed_job_processes_on_worker_id ON ml_app.delayed_job_processes USING btree (worker_id);
+
+
+--
 -- Name: delayed_jobs; Type: TABLE; Schema: ml_app; Owner: -
 --
 
@@ -23435,6 +23500,7 @@ ALTER TABLE ONLY ref_data.redcap_data_dictionary_history
 SET search_path TO ml_app,ref_data;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261218163500'),
 ('20261217100000'),
 ('20261117101500'),
 ('20261027120000'),
