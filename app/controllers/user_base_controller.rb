@@ -58,6 +58,8 @@ class UserBaseController < ApplicationController
   include ModelNaming
 
   before_action :authenticate_user!
+  # The concern reorders setup_navs around setup_current_app_type; including it after
+  # authentication ensures app resolution and app-specific navigation run only afterward.
   include AppTypeChange
 
   # The #secure_params method is memoized. This can cause specs to fail since they reuse controllers

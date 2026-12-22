@@ -100,6 +100,14 @@ class ApplicationController < ActionController::Base
     public_send(path_helper, script_name: request.env['restructure.app_type_base_script_name'])
   end
 
+  # Preserve the original namespaced destination for Devise sign-in and MFA return flows.
+  # The source and full meanings of these Rack keys are documented on
+  # AppTypeNamespaceMiddleware; `original_path` is the full namespaced path,
+  # `base_script_name` is the deployment mount prefix, and `original_query` is
+  # the unmodified query string.
+  # @param scope [Symbol] the Devise scope whose return location should be stored
+  # @return [String, nil] the stored location, or nil when the request was not namespaced
+  # @note Writes both `<scope>_return_to` and `<scope>_app_type_return_to` session keys.
   def store_namespaced_auth_location(scope)
     original_path = request.env['restructure.app_type_original_path']
     return unless original_path

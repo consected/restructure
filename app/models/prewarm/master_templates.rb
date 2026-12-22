@@ -9,6 +9,11 @@ module Prewarm
       new.render_for(user, app_type)
     end
 
+    # Build SCRIPT_NAME for an offline render, where no live request supplies it.
+    # It must match a real namespaced request: deployment mount prefix plus the namespace from
+    # AppTypeNamespaceMiddleware. Fragment cache keys and every generated URL include this value.
+    # @param app_type [Admin::AppType] the app type for the prewarmed render
+    # @return [String] the deployment mount point and app-type namespace
     def self.script_name_for(app_type)
       mount_prefix = Rails.application.config.relative_url_root.to_s.chomp('/')
       "#{mount_prefix}#{AppTypeNamespaceMiddleware.namespace_for(app_type)}"

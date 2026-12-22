@@ -34,6 +34,9 @@ module Fpa1
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")
     config.active_record.schema_format = :sql
+    # Rewrite app namespaces before all middleware: host authorization, static files, sessions,
+    # Warden, Devise failure handling, and routing all inspect PATH_INFO/SCRIPT_NAME. This also
+    # rejects unscoped paths beneath a namespace before static-file middleware can serve them.
     config.middleware.insert_before 0, AppTypeNamespaceMiddleware
 
     # Enables YJIT as of Ruby 3.3, to bring sizeable performance improvements.

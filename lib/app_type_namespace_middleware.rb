@@ -2,6 +2,20 @@
 
 # Exposes /app_types/:app_type/... as Rack's mount point so Rails route helpers
 # automatically preserve the app namespace without changing the route table.
+#
+# The middleware sets the following request environment keys:
+# - `restructure.app_type_ref`: decoded app-type name or ID from the URL; consumed by
+#   `AppTypeChange` to resolve and authorize the request, and by `ApiAwareFailureApp`
+#   to restore the request's authentication location.
+# - `restructure.app_type_base_script_name`: deployment mount point before the app
+#   namespace; consumed by `ApplicationController` and `ApplicationHelper` for
+#   un-namespaced authentication URLs, by `PagesController` for admin home URLs,
+#   by `AppTypeChange` when rebuilding switch URLs, and by `ApiAwareFailureApp`.
+# - `restructure.app_type_original_path`: full original namespaced path; consumed by
+#   `ApplicationController#store_namespaced_auth_location` and
+#   `ApiAwareFailureApp#attempted_path`.
+# - `restructure.app_type_original_query`: original query string; consumed by the
+#   same authentication return-location methods as `original_path`.
 class AppTypeNamespaceMiddleware
   APP_TYPE_PREFIX = %r{\A/app_types/([^/]+)(?=/|\z)}
 
@@ -55,6 +69,16 @@ class AppTypeNamespaceMiddleware
     @app = app
   end
 
+  # Resolve app-type namespaces and rewrite Rack's path fields before downstream middleware.
+  # @param env [Hash] the Rack request environment
+  # @return [Array] the downstream Rack response, or a 404 for a namespaced unscoped path
+  # @note Steps: pass unprefixed paths through; decode the app-type reference; reject namespaced
+  #       shared/authentication paths; preserve the original URL and mount point in the request
+  #       environment; then move the namespace into SCRIPT_NAME and leave the remainder in
+  #       PATH_INFO. Rewriting must happen at Rack level so host authorization, static files,
+  #       sessions, Warden, Devise, and routing all observe the same namespace. Unscoped paths
+  #       return 404 here because they must not reach static serving or be interpreted as
+  #       app-scoped routes.
   def call(env)
     path_info = env['PATH_INFO'].to_s
     match = APP_TYPE_PREFIX.match(path_info)
@@ -76,7 +100,6 @@ class AppTypeNamespaceMiddleware
     env['SCRIPT_NAME'] = "#{base_script_name}#{namespace}"
     env['PATH_INFO'] = remainder
     env['restructure.app_type_ref'] = app_type_ref
-    env['restructure.app_type_script_name'] = env['SCRIPT_NAME']
     @app.call(env)
   end
 end

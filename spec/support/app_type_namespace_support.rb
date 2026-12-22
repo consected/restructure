@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 # Test adapters model the namespace that Rack middleware supplies in production.
+# The `restructure.app_type_namespace_opt_out` env check is a test-support-only escape hatch;
+# production request handling never reads or sets it.
 module AppTypeNamespaceSpecSupport
   def namespaced_path(app_type_or_user, path)
     app_type = app_type_for_namespace(app_type_or_user)
@@ -88,7 +90,6 @@ module AppTypeNamespaceSpecSupport
     env['restructure.app_type_base_script_name'] = base_script_name
     env['restructure.app_type_original_path'] = "#{namespace}#{path_info}"
     env['restructure.app_type_original_query'] = env['QUERY_STRING'].to_s
-    env['restructure.app_type_script_name'] = env['SCRIPT_NAME']
   end
 
   def namespaced_request_path(path, request_options = {})
