@@ -375,7 +375,7 @@ module Messaging
     # @return [Delayed::Job, nil]
     def background_job
       gid = to_global_id.to_s
-      Delayed::Job.where('handler LIKE ?', "%#{Delayed::Job.sanitize_sql_like(gid)}%").order(:id).detect do |job|
+      Delayed::Job.lookup_jobs_by(ref_record: self).order(:id).detect do |job|
         job.handler.match?(/^\s*- _aj_globalid: #{Regexp.escape(gid)}$/)
       end
     end
