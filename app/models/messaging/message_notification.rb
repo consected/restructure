@@ -369,6 +369,18 @@ module Messaging
     end
 
     #
+    # The delayed job that processes this notification (or failed while doing so), if it is still in the queue.
+    # Matches this notification's exact GlobalID in the job handler, so a job for notification 123 is not
+    # returned for notification 12.
+    # @return [Delayed::Job, nil]
+    def background_job
+      gid = to_global_id.to_s
+      Delayed::Job.where('handler LIKE ?', "%#{Delayed::Job.sanitize_sql_like(gid)}%").order(:id).detect do |job|
+        job.handler.match?(/^\s*- _aj_globalid: #{Regexp.escape(gid)}$/)
+      end
+    end
+
+    #
     # The #recipient_data attribute can contain an array of emails, SMS numbers or JSON strings.
     # If it is an array of JSON strings and the JSON represents hashes with key 'list_type'
     # (based on checking the first one), map each JSON string to a Hash:
