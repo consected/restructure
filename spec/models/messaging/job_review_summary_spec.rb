@@ -23,13 +23,9 @@ RSpec.describe Messaging::JobReview do
       expect(summary[:pending_count]).to eq(1)
     end
 
-    it 'lists only locked jobs that have not failed' do
-      locked_job = Delayed::Job.create!(
-        handler: 'locked job',
-        run_at: 1.hour.from_now,
-        locked_at: Time.current
-      )
-      failed_locked_job = Delayed::Job.create!(
+    it 'counts locked jobs that have not failed' do
+      Delayed::Job.create!(handler: 'locked job', run_at: 1.hour.from_now, locked_at: Time.current)
+      Delayed::Job.create!(
         handler: 'failed locked job',
         run_at: 1.hour.from_now,
         locked_at: Time.current,
@@ -37,10 +33,7 @@ RSpec.describe Messaging::JobReview do
       )
       Delayed::Job.create!(handler: 'unlocked job', run_at: 1.hour.from_now)
 
-      locked_jobs = described_class.summary[:locked_not_failed_jobs]
-
-      expect(locked_jobs.pluck(:id)).to contain_exactly(locked_job.id)
-      expect(locked_jobs.pluck(:id)).not_to include(failed_locked_job.id)
+      expect(described_class.summary[:locked_count]).to eq(1)
     end
   end
 end
