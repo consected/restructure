@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class Admin::JobReviewsController < AdminController
-  helper_method :queue_options
+  helper_method :queue_options, :job_summary
   #
   # Restart all failed jobs
   def restart_failed_jobs
@@ -66,6 +66,10 @@ class Admin::JobReviewsController < AdminController
 
   def queue_options
     Messaging::JobReview::ValidQueues + ['delete']
+  end
+
+  def job_summary
+    @job_summary ||= Messaging::JobReview.summary
   end
 
   private

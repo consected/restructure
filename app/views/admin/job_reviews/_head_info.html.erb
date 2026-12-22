@@ -1,5 +1,12 @@
 <div class="container-fluid admin-head-blocks panel panel-default">
+  <%= render partial: 'job_reviews_actions' %>
   <div class="row">
-    <%= render partial: 'job_reviews_actions' %>
+    <div class="col-md-12 admin-head-block job-review-summary">
+      <h4>Queue Summary</h4>
+      <%= render partial: 'admin/job_reviews/queue_summary', locals: { summary: job_summary } %>
+      <p class="job-review-summary__server-info">
+        <%= link_to 'Delayed job status on the server info page', "#{admin_server_info_index_path}#collapse-delayed-job" %>
+      </p>
+    </div>
   </div>
 </div>

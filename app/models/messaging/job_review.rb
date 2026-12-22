@@ -6,10 +6,21 @@ module Messaging
 
     scope :limited_index, -> { limit 100 }
     scope :all_failed, -> { where.not(failed_at: nil) }
+    scope :locked_not_failed, -> { where.not(locked_at: nil).where(failed_at: nil) }
 
     attr_accessor :disabled, :admin_id
 
     after_save :delete_job, if: -> { queue == 'delete' }
+
+    # @return [Hash] queue counts and jobs locked without a failure
+    def self.summary
+      {
+        queue_length: count,
+        failed_count: all_failed.count,
+        pending_count: where(failed_at: nil, locked_at: nil).count,
+        locked_count: locked_not_failed.count
+      }
+    end
 
     #
     # Restart all the failed jobs in the current scope
