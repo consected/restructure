@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # These request specs verify namespaced app selection, navigation and controller context,
-# fail-closed routing, per-app response caching, and explicit UI app type persistence.
+# fail-closed routing, per-app response caching, explicit UI app type persistence, and
+# app-type-aware authentication and template request flows.
 require 'rails_helper'
 
 RSpec.describe 'app type namespace', type: :request, app_type_namespace: false do
@@ -402,6 +403,25 @@ RSpec.describe 'app type namespace', type: :request, app_type_namespace: false d
     expect(@user.reload.app_type_id).to eq(@other_app_type.id)
   end
 
+  it 'sends a configured logo link to another app through its namespace' do
+    sign_in @user
+    add_app_config(@stored_app_type, 'logo link', namespaced_path(@other_app_type, '/masters'))
+
+    get namespaced_path(@stored_app_type, '/pages/home')
+
+    expect(response).to redirect_to(namespaced_path(@other_app_type, '/masters'))
+    expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(@stored_app_type.id)
+  end
+
+  it 'orders app type resolution and navigation after user authentication' do
+    callbacks = UserBaseController._process_action_callbacks
+                                  .select { |callback| callback.kind == :before }
+                                  .map(&:filter)
+
+    expect(callbacks.index(:authenticate_user!)).to be < callbacks.index(:setup_current_app_type)
+    expect(callbacks.index(:setup_current_app_type)).to be < callbacks.index(:setup_navs)
+  end
+
   it 'does not redirect when no_redirect selects an already-active spaced app namespace' do
     app_type = create_spaced_app_type
     sign_in @user
@@ -414,8 +434,28 @@ RSpec.describe 'app type namespace', type: :request, app_type_namespace: false d
     expect(User.find(@user.id).read_attribute(:app_type_id)).to eq(app_type.id)
   end
 
-  it 'allows unprefixed shared template requests without namespace enforcement' do
+  it 'redirects an unprefixed user template request into the stored app namespace' do
     sign_in @user
+
+    get "/pages/#{@master.id}/template"
+
+    expect(response).to redirect_to(namespaced_path(@stored_app_type, "/pages/#{@master.id}/template"))
+  end
+
+  it 'serves an unprefixed template request for an admin-only session' do
+    @admin, = create_admin
+    sign_in @admin, scope: :admin
+
+    get "/pages/#{@master.id}/template"
+
+    expect(response).to have_http_status(:ok)
+  end
+
+  it 'serves an unprefixed template request for an admin and matching user' do
+    @admin, = create_admin
+    matching_user, = create_user(nil, '', email: @admin.email, app_type: @stored_app_type)
+    sign_in @admin, scope: :admin
+    sign_in matching_user, scope: :user
 
     get "/pages/#{@master.id}/template"
 
@@ -430,5 +470,42 @@ RSpec.describe 'app type namespace', type: :request, app_type_namespace: false d
     expect(response).to have_http_status(:ok)
     expect(controller.current_user.app_type_id).to eq(@other_app_type.id)
     expect(User.find(@user.id).app_type_id).to eq(@stored_app_type.id)
+  end
+
+  it 'rejects an unavailable namespaced template request' do
+    sign_in @user
+
+    get namespaced_path(@unavailable_app_type, "/pages/#{@master.id}/template")
+
+    expect(response).to redirect_to('/')
+    expect(flash[:warning]).to eq('This app is not available')
+  end
+
+  it 'returns an inaccessible namespaced sign-in destination to the unprefixed home with a warning' do
+    destination = namespaced_path(@unavailable_app_type, '/masters/search')
+
+    get destination
+
+    expect(response).to redirect_to('/users/sign_in')
+    expect(session['user_return_to']).to eq(destination)
+    expect(session['user_app_type_return_to']).to eq(destination)
+
+    post '/users/sign_in', params: { user: { email: @user.email, password: @good_password } }
+
+    expect(response).to have_http_status(:found)
+    expect(URI.parse(response.location).path).to eq(destination)
+
+    get URI.parse(response.location).request_uri
+
+    expect(response).to redirect_to('/')
+    expect(flash[:warning]).to eq('This app is not available')
+  end
+
+  it 'rejects namespaced sign-in and MFA routes' do
+    get namespaced_path(@stored_app_type, '/users/sign_in')
+    expect(response).to have_http_status(:not_found)
+
+    get namespaced_path(@stored_app_type, '/mfa/step1')
+    expect(response).to have_http_status(:not_found)
   end
 end
