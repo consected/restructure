@@ -54,12 +54,12 @@ RSpec.describe Admin::JobReviewsController, type: :controller do
       get :edit, params: { id: failed_job.id }
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to have_button('rerun job')
+      expect(response.body).to have_button('Rerun failed job')
 
       get :edit, params: { id: runnable_job.id }
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).not_to have_button('rerun job')
+      expect(response.body).not_to have_button('Rerun failed job')
     end
   end
 end

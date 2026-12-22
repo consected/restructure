@@ -13,9 +13,10 @@ class Admin::JobReviewsController < AdminController
   def rerun
     job = Messaging::JobReview.find(params.expect(:id))
 
-    if job.failed?
-      job.rerun!
+    if job.rerun!
       flash[:notice] = "Rerun job #{job.id}"
+    else
+      flash[:alert] = "Job #{job.id} is no longer failed, so it was not rerun"
     end
 
     redirect_to admin_job_reviews_path(filter: filter_params)
