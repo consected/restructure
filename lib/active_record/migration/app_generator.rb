@@ -1116,6 +1116,13 @@ module ActiveRecord
       end
 
       def replace_dynamic_model_view(view_sql)
+        relation_name = "#{schema}.#{table_name}"
+        relation_acl = connection.select_value(
+          'SELECT relacl::text FROM pg_class ' \
+          "WHERE oid = to_regclass(#{connection.quote(relation_name)})::oid"
+        )
+        raise "Cannot replace #{relation_name}; view has explicit privileges: #{relation_acl}" if relation_acl.present?
+
         dependent_views = dependent_views_for(schema, table_name)
         ensure_dependent_views_recreatable!(dependent_views, schema, table_name)
         drop_dependent_views(dependent_views)
@@ -1127,6 +1134,15 @@ module ActiveRecord
         if updating?
           dynamic_model_view_sql
         else
+          dependent_views = dependent_views_for(schema, table_name)
+          if dependent_views.any?
+            dependent_view_names = dependent_views.map do |view|
+              "#{view['schemaname']}.#{view['viewname']}"
+            end.uniq.join(', ')
+            raise "Cannot rollback #{schema}.#{table_name}; dependent views cannot be recreated " \
+                  "without their source: #{dependent_view_names}"
+          end
+
           "DROP VIEW if exists #{schema}.#{table_name} CASCADE;"
         end
       end
@@ -1440,7 +1456,19 @@ module ActiveRecord
 
         execute "COMMENT ON VIEW #{relation} IS #{connection.quote(view['view_comment'])}" if view['view_comment']
 
-        JSON.parse(view['column_comments'].presence || '[]').each do |column_name, comment|
+        column_comments = JSON.parse(view['column_comments'].presence || '[]')
+        return if column_comments.blank?
+
+        relation_columns = connection.select_values(<<~SQL.squish)
+          SELECT attname
+          FROM pg_attribute
+          WHERE attrelid = #{connection.quote(relation)}::regclass
+            AND attnum > 0
+            AND NOT attisdropped
+        SQL
+        column_comments.each do |column_name, comment|
+          next unless relation_columns.include?(column_name)
+
           column = connection.quote_column_name(column_name)
           execute "COMMENT ON COLUMN #{relation}.#{column} IS #{connection.quote(comment)}"
         end

@@ -5,7 +5,8 @@ require 'rails_helper'
 # Verifies dynamic-model, custom, and activity-log reference views survive supported field and
 # `view_sql` changes, including transitive dependents, reference-only column additions, and view metadata.
 # Saves are refused without removing dependents when they have non-ReStructure rules, triggers,
-# materialized views, or explicit grants. Grant examples require the PostgreSQL role `fpa_user`.
+# materialized views, or explicit grants. Rollbacks refuse dependent views, and recreated activity-log
+# references retain comments only for columns that still exist. Grant examples require `fpa_user`.
 # Saves run in `before(:all)` because migrations use a separate connection and conflict with
 # per-example transactions.
 RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :model do
@@ -76,6 +77,17 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
     definition.current_admin = @admin
     definition.update!(**attributes)
     definition.update_tracker_events
+  end
+
+  def migration_generator_for_view(table_name)
+    generator = Object.new.extend(ActiveRecord::Migration::AppGenerator)
+    schema = schema_name
+    connection = @conn
+    generator.define_singleton_method(:schema) { schema }
+    generator.define_singleton_method(:table_name) { table_name }
+    generator.define_singleton_method(:connection) { connection }
+    generator.define_singleton_method(:updating?) { false }
+    generator
   end
 
   # Names of the views this spec tracks that currently exist in the schema
@@ -391,6 +403,14 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
 
       @custom_view_definition_before_field_change = view_definition(custom_view_name)
       @beta_view_definition_before_field_change = view_definition('dep_view_betas')
+      @conn.execute(
+        "COMMENT ON COLUMN #{schema_name}.dep_view_bases_from_al_activity_log.extra IS " \
+        "#{@conn.quote('removed column comment')}"
+      )
+      @conn.execute(
+        "COMMENT ON COLUMN #{schema_name}.dep_view_bases_from_al_activity_log.name IS " \
+        "#{@conn.quote('retained column comment')}"
+      )
       begin
         save_definition!(@base, field_list: 'name')
       rescue StandardError => e
@@ -403,6 +423,10 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
       @custom_view_reloptions_after_field_change = view_reloptions(custom_view_name)
       @custom_view_comment_after_field_change = view_comment(custom_view_name)
       @custom_view_column_comment_after_field_change = view_column_comment(custom_view_name, 'id')
+      @al_reference_extra_column_comment_after_removal =
+        view_column_comment('dep_view_bases_from_al_activity_log', 'extra')
+      @al_reference_name_column_comment_after_removal =
+        view_column_comment('dep_view_bases_from_al_activity_log', 'name')
 
       @field_refusal_base = DynamicModel.create!(
         current_admin: @admin,
@@ -473,7 +497,7 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
       )
       @direct_grant_base.current_admin = @admin
       @direct_grant_base.update_tracker_events
-      create_view_model(
+      @direct_grant_view = create_view_model(
         'dep_view_direct_grant_alphas',
         "select id, master_id, name from #{schema_name}.dep_view_direct_grant_bases"
       )
@@ -483,7 +507,7 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
       rescue StandardError => e
         @direct_grant_field_addition_error = e
       end
-      @direct_grant_base.reload
+      @direct_grant_view.reload
       @direct_grant_extra_column_exists = @conn.select_value(
         'SELECT EXISTS (SELECT 1 FROM information_schema.columns ' \
         "WHERE table_schema = '#{schema_name}' AND table_name = 'dep_view_direct_grant_bases' " \
@@ -491,6 +515,21 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
       )
       @direct_grant_view_exists = view_exists?('dep_view_direct_grant_alphas')
       @direct_grant_view_acl = view_acl('dep_view_direct_grant_alphas')
+      if @fpa_user_exists
+        @direct_grant_view_definition_before_sql_change = view_definition('dep_view_direct_grant_alphas')
+        begin
+          save_definition!(
+            @direct_grant_view,
+            options: view_options("select id, master_id, name, 'grant-change' as flag " \
+                                  "from #{schema_name}.dep_view_direct_grant_bases")
+          )
+        rescue StandardError => e
+          @direct_grant_view_sql_refusal_error = e
+        end
+        @direct_grant_base.reload
+        @direct_grant_view_definition_after_sql_change = view_definition('dep_view_direct_grant_alphas')
+        @direct_grant_view_acl_after_sql_change = view_acl('dep_view_direct_grant_alphas')
+      end
     rescue StandardError => e
       @create_error = e
     end
@@ -599,6 +638,12 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
     expect(@custom_view_column_comment_after_field_change).to eq(@custom_view_column_comment_before_view_sql_change)
   end
 
+  it 'skips comments for removed columns when recreating an activity-log reference' do
+    expect(@field_change_error).to be_nil
+    expect(@al_reference_extra_column_comment_after_removal).to be_nil
+    expect(@al_reference_name_column_comment_after_removal).to eq('retained column comment')
+  end
+
   it 'refuses a field addition without disturbing a granted view' do
     skip 'PostgreSQL role fpa_user is not present; grant preservation cannot be tested' unless @fpa_user_exists
 
@@ -629,5 +674,38 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
     expect(@field_refusal_extra_column_exists_after_removal).to be true
     expect(@field_refusal_granted_dependent_exists_after_removal).to be true
     expect(@field_refusal_granted_dependent_acl_after_removal).to include('fpa_user')
+  end
+
+  it 'refuses to replace a dynamic view with explicit privileges' do
+    skip 'PostgreSQL role fpa_user is not present; grant refusal cannot be tested' unless @fpa_user_exists
+
+    expect(@direct_grant_view_sql_refusal_error).to be_present
+    expect(@direct_grant_view_sql_refusal_error.message).to include('dep_view_direct_grant_alphas')
+    expect(@direct_grant_view_sql_refusal_error.message).to match(/privilege|grant/i)
+    expect(@direct_grant_view_definition_after_sql_change).to eq(@direct_grant_view_definition_before_sql_change)
+    expect(@direct_grant_view_acl_after_sql_change).to include('fpa_user')
+  end
+
+  it 'refuses to drop a dynamic view with dependent views during rollback' do
+    @conn.execute("CREATE TABLE #{schema_name}.dep_view_rollback_bases (id integer)")
+    @conn.execute(
+      "CREATE VIEW #{schema_name}.dep_view_rollback_alphas AS " \
+      "SELECT id FROM #{schema_name}.dep_view_rollback_bases"
+    )
+    @conn.execute(
+      "CREATE VIEW #{schema_name}.dep_view_rollback_dependents AS " \
+      "SELECT id FROM #{schema_name}.dep_view_rollback_alphas"
+    )
+
+    expect do
+      @conn.execute(
+        migration_generator_for_view('dep_view_rollback_alphas').send(:reverse_dynamic_model_view_sql)
+      )
+    end.to raise_error(/dep_view_rollback_dependents/)
+    expect(view_exists?('dep_view_rollback_alphas')).to be true
+    expect(view_exists?('dep_view_rollback_dependents')).to be true
+  ensure
+    @conn.execute("DROP VIEW IF EXISTS #{schema_name}.dep_view_rollback_alphas CASCADE")
+    @conn.execute("DROP TABLE IF EXISTS #{schema_name}.dep_view_rollback_bases CASCADE")
   end
 end
