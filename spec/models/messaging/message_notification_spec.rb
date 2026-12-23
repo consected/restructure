@@ -6,7 +6,8 @@
 # NotificationMailer integration with attachment support, and status-based tracker entries
 # including user-addressed notification exclusions, do-not-email recipient handling (#1559),
 # master-targeted notifications without resolved recipients (#1479), and temporary current-user
-# fallback behavior during template generation.
+# fallback behavior during template generation, and #generate_view returning a String for the
+# admin message notifications list (#1689).
 
 require 'rails_helper'
 
@@ -1081,6 +1082,48 @@ RSpec.describe Messaging::MessageNotification, type: :model do
 
       expect { mn.generate }.not_to raise_error
       expect(mn.generated_text).to include '<script>alert(1)</script>'
+    end
+  end
+
+  # Regression for #1689: generate_view must always return a String, since the admin list view calls gsub on it
+  describe 'generate_view (issue #1689)' do
+    before :example do
+      setup_messaging_test
+      mock_notification_mailer
+      Delayed::Job.delete_all
+    end
+
+    after :example do
+      unmock_notification_mailer
+    end
+
+    def create_view_notification
+      described_class.create! app_type: @user.app_type, user: @user, recipient_user_ids: [@rec_user],
+                              layout_template_name: @layout.name, content_template_text: '<p>View content for master {{master_id}}.</p>',
+                              item_type: @activity_log.class.name, item_id: @activity_log.id, master: @activity_log.master,
+                              message_type: :email, subject: 'View subject'
+    end
+
+    it 'returns the generated content String without saving it when not previously generated' do
+      mn = create_view_notification
+      mn.reload
+      expect(mn.generated_content).to be_blank
+      original_updated_at = mn.updated_at
+
+      view = mn.generate_view(ignore_missing: :show_tag)
+
+      expected_text = "<html><head><style>body {font-family: sans-serif;}</style></head><body><h1>Test Email</h1><div><p>View content for master #{@activity_log.master.id}.</p></div></body></html>"
+      expect(view).to be_a String
+      expect(view).to eq expected_text
+      expect(mn.reload.generated_content).to be_blank
+      expect(mn.updated_at).to eq original_updated_at
+    end
+
+    it 'returns the EXCEPTION string when generation raises an FphsException' do
+      mn = create_view_notification
+      allow(mn).to receive(:render_generated_text).and_raise(FphsException, 'template broke')
+
+      expect(mn.generate_view).to eq 'EXCEPTION: template broke'
     end
   end
 

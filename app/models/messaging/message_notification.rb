@@ -80,15 +80,24 @@ module Messaging
     end
 
     #
-    # Generate the message text from the templates and data.
+    # Generate the message text and save it as #generated_content.
+    # @param [Boolean] ignore_missing whether missing substitution tags should be ignored
+    # @return [Boolean] result of saving the generated content
+    def generate(ignore_missing: false)
+      self.generated_content = render_generated_text(ignore_missing:)
+      save!
+    end
+
+    #
+    # Render the message text from the templates and data, without saving the record.
     # When data is blank (e.g. deferred jobs), builds substitution data from `item` and
     # falls back to `for_item.current_user` or `self.user` so user-aware formatters still
     # have timezone and format preferences. Any temporary `current_user` applied to `item`
     # is restored in `ensure` to avoid affecting downstream UAC checks.
     #
     # @param [Boolean] ignore_missing whether missing substitution tags should be ignored
-    # @return [Boolean] result of saving the generated content
-    def generate(ignore_missing: false)
+    # @return [String] the rendered text (also set as #generated_text)
+    def render_generated_text(ignore_missing: false)
       item_instance = nil
       original_item_current_user = nil
       original_item_master = nil
@@ -138,18 +147,16 @@ module Messaging
                                                      ignore_missing:,
                                                      markdown_to_html:,
                                                      check_xss: !sms?)
-
-      self.generated_content = generated_text
-      save!
     ensure
-      # Always reset temporary item/master user context even if template rendering or save raises
+      # Always reset temporary item/master user context even if template rendering raises
       if restore_item_current_user
         restore_item_current_user_context(item_instance, original_item_current_user, original_item_master)
       end
     end
+    private :render_generated_text
 
     #
-    # Show the saved #generated_content or generate it dynamically now.
+    # Show the saved #generated_content or render it dynamically now, without saving it.
     # If an error occurs generating the content dynamically, a simple EXCEPTION
     # string is returned, to avoid crashing a viewing page.
     # @param [Boolean] ignore_missing
@@ -157,7 +164,7 @@ module Messaging
     def generate_view(ignore_missing: false)
       return generated_content if generated_content.present?
 
-      generate(ignore_missing:)
+      render_generated_text(ignore_missing:)
     rescue FphsException => e
       "EXCEPTION: #{e}"
     end
