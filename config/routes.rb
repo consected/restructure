@@ -86,7 +86,11 @@ Rails.application.routes.draw do
       end
     end
 
-    resources :job_reviews, except: %i[show destroy]
+    resources :job_reviews, except: %i[show destroy] do
+      member do
+        post :rerun
+      end
+    end
     post 'job_reviews/restart_failed_jobs', to: 'job_reviews#restart_failed_jobs'
     post 'job_reviews/delete_failed_jobs', to: 'job_reviews#delete_failed_jobs'
 

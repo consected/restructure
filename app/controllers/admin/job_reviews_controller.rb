@@ -2,6 +2,26 @@
 
 class Admin::JobReviewsController < AdminController
   helper_method :queue_options, :running_time_column, :job_summary
+
+  def edit
+    object_instance.current_admin = current_admin
+    render partial: 'admin/job_reviews/form'
+  end
+
+  #
+  # Rerun a single failed job
+  def rerun
+    job = Messaging::JobReview.find(params.expect(:id))
+
+    if job.rerun!
+      flash[:notice] = "Rerun job #{job.id}"
+    else
+      flash[:alert] = "Job #{job.id} is no longer failed, so it was not rerun"
+    end
+
+    redirect_to admin_job_reviews_path(filter: filter_params)
+  end
+
   #
   # Restart all failed jobs
   def restart_failed_jobs

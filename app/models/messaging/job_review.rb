@@ -26,16 +26,24 @@ module Messaging
     # Restart all the failed jobs in the current scope
     # @return [Integer] - number of jobs restarted
     def self.restart_failed_jobs!
-      jobs = all_failed
       res = 0
-      jobs.each do |job|
-        next unless job.failed?
-
-        job.update! attempts: 0, failed_at: nil, locked_at: nil, last_error: nil, locked_by: nil
-        res += 1
+      all_failed.each do |job|
+        res += 1 if job.rerun!
       end
 
       res
+    end
+
+    # Reset a failed job so delayed_job can pick it up again. The row is locked and re-checked as
+    # failed, so a stale copy of a job that was already rerun (and possibly picked up) is left alone.
+    # @return [Boolean] true if this call reset the job
+    def rerun!
+      with_lock do
+        next false unless failed?
+
+        update! attempts: 0, failed_at: nil, locked_at: nil, last_error: nil, locked_by: nil
+        true
+      end
     end
 
     #
