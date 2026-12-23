@@ -23,6 +23,7 @@
 #   requests occur (proving the fix), while the matching user stays logged in.
 # - The admin scope still times out on genuine inactivity (negative control,
 #   confirming AdminTimeout is actually enforced and our probe detects it).
+# - Admin client-side timeout warnings and Continue behavior for #1684.
 
 require 'rails_helper'
 
@@ -106,6 +107,58 @@ describe 'admin session timeout via shared authentication gate', js: true, drive
   def admin_area_reachable?
     visit '/'
     current_path == '/'
+  end
+
+  def trigger_session_warning
+    page.execute_script(<<~JS)
+      var session = _fpa.status.session;
+      window.localStorage.setItem(
+        'session_last_reset',
+        String(Math.floor(session.time_now() - (session.default_timeout - session.alarm_time + 1)))
+      );
+      session.has_ticked = true;
+      session.count_down();
+    JS
+  end
+
+  it 'shows the admin timeout warning and keeps the admin session usable when Continue is clicked' do
+    admin_timeout = 30
+    change_setting('AdminTimeout', admin_timeout.seconds)
+    change_setting('UserTimeout', 10.minutes)
+
+    admin_sign_in_with_2fa
+    expect(admin_area_reachable?).to be(true)
+    expect(page.evaluate_script('_fpa.status.session.timeout')).to eq(admin_timeout)
+
+    trigger_session_warning
+
+    expect(page).to have_css('.flash .alert-warning', wait: 5)
+    expect(page).to have_css('a.session-warning-continue', text: 'Continue working')
+    last_reset_before = page.evaluate_script("window.localStorage.getItem('session_last_reset')").to_f
+
+    within('.flash .alert-warning') do
+      click_link 'Continue working'
+    end
+
+    expect(page).to have_no_css('.flash .alert-warning', wait: 5)
+    expect(page.evaluate_script("window.localStorage.getItem('session_last_reset')").to_f).to be > last_reset_before
+    expect(admin_area_reachable?).to be(true)
+  end
+
+  it 'shows only one timeout warning when the admin and matching user are both signed in' do
+    change_setting('AdminTimeout', 30.seconds)
+    change_setting('UserTimeout', 10.minutes)
+
+    admin_sign_in_with_2fa
+    sign_in_matching_user_too
+    expect(admin_area_reachable?).to be(true)
+    expect(page.evaluate_script('_fpa.status.session.timeout')).to eq(30),
+                                                                   'client timer should use the shorter AdminTimeout'
+
+    trigger_session_warning
+
+    expect(page).to have_css('.flash .alert-warning', wait: 5)
+    expect(all('.flash .alert-warning', visible: true).size).to eq(1)
   end
 
   it 'keeps the admin session alive across AdminTimeout when only shared XHR keep-alive requests occur' do

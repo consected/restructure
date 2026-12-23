@@ -28,3 +28,5 @@ A _user_ session will timeout if there is inactivity (any request that makes a r
 The default timeout is **{{user_session_timeout}} minutes** _(based on server settings)_. Specific app configurations may set different timeout periods.
 
 After timeout, all tabs or windows associated with the _user’s_ session will automatically redirect to the _user_ login page to avoid unintentionally leaving application data on screen indefinitely.
+
+An _admin_ session also times out after a period of inactivity, and a warning with a **Continue working** link is shown before it does. If an admin is also signed in as a user, the shorter of the two timeouts applies.

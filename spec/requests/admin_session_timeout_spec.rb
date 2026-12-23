@@ -23,13 +23,21 @@ require 'rails_helper'
 # bug meant it never did so whenever a matching current_user was present.
 #
 # The fix evaluates both current_user and current_admin unconditionally.
+# Client-side timer values for #1684 are also covered below.
 describe 'admin session timeout via shared authentication gate', type: :request do
   include UserSupport
 
   before do
+    @original_admin_timeout = Settings::AdminTimeout
+    @original_user_timeout = Settings::UserTimeout
     @admin, = create_admin(with_matching_user: true)
     @user = User.find_by(email: @admin.email)
     expect(@user).to be_a(User)
+  end
+
+  after do
+    change_setting('AdminTimeout', @original_admin_timeout)
+    change_setting('UserTimeout', @original_user_timeout)
   end
 
   it 'calls current_admin (not just current_user) when authenticating a shared XHR request, so the admin scope inactivity timer is refreshed' do
@@ -45,5 +53,28 @@ describe 'admin session timeout via shared authentication gate', type: :request 
 
     get '/pages/version.json', xhr: true
     expect(response).to have_http_status(:success)
+  end
+
+  it 'reports the admin timeout to the client-side timer for an admin-only session' do
+    change_setting('AdminTimeout', 10.minutes)
+    sign_in @admin, scope: :admin
+
+    get '/'
+
+    expected_timeout = Settings::AdminTimeout.to_i
+    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout})")
+  end
+
+  it 'uses the shorter timeout when an admin and matching user are both signed in' do
+    change_setting('AdminTimeout', 10.minutes)
+    change_setting('UserTimeout', 30.minutes)
+    sign_in @admin, scope: :admin
+    sign_in @user, scope: :user
+
+    get '/'
+
+    expected_timeout = @admin.timeout_in.to_i
+    expect(expected_timeout).to be < @user.timeout_in.to_i
+    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout})")
   end
 end

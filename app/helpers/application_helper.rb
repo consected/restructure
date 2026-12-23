@@ -27,6 +27,11 @@ module ApplicationHelper
     object_instance.class.definition.full_item_type_name.hyphenate
   end
 
+  # Use the shortest signed-in scope timeout so a warning precedes either session expiring.
+  def client_session_timeout_seconds
+    [current_user&.timeout_in, current_admin&.timeout_in].compact.map(&:to_i).min
+  end
+
   # For dynamic models using option types, add a URL marker for substitution on the front end
   def option_type_url_marker
     return unless object_instance.class.respond_to? :definition
