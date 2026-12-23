@@ -39,12 +39,13 @@ RSpec.describe 'JavaScript app namespace paths' do
     expect(app_paths_source).not_to include('app_type_unscoped_pattern')
     expect(app_paths_source).not_to include('/csp-violation-report-endpoint')
     expect(app_paths_source).not_to include('/child_error_reporter')
+    expect(app_paths_source).not_to include('/app_version')
     expect(app_paths_source).not_to include('/pages/version')
   end
 
   it 'does not wrap known unscoped paths in the app path helper' do
     javascript_root = Rails.root.join('app/assets/javascripts/app')
-    unscoped_path_wrapper = /_fpa\.app_paths\.app_path\(\s*(['"`])\/(?:mfa|users|admin|sounds|pages\/version)(?:\/|[?.#'"])/
+    unscoped_path_wrapper = %r{_fpa\.app_paths\.app_path\(\s*(['"`])/(?:mfa|users|admin|sounds|app_version|pages/version)(?:/|[?.#'"])}
     violations = []
 
     Dir.glob(javascript_root.join('**/*.js')).each do |file_path|

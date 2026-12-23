@@ -57,6 +57,7 @@ class PagesController < ApplicationController
   #
   # Simple action to refresh the session timeout and return the application version.
   def show
+    # Keep the legacy route for existing callers; new code should use /app_version.
     if params[:id] == 'version'
       render json: { version: Application.version }
     else

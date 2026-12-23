@@ -46,4 +46,14 @@ describe 'admin session timeout via shared authentication gate', type: :request 
     get '/pages/version.json', xhr: true
     expect(response).to have_http_status(:success)
   end
+
+  it 'calls current_admin when the dedicated app version endpoint authenticates a shared XHR request' do
+    sign_in @admin
+    sign_in @user
+
+    expect_any_instance_of(ApplicationController).to receive(:current_admin).at_least(:once).and_call_original
+
+    get '/app_version.json', xhr: true
+    expect(response).to have_http_status(:success)
+  end
 end

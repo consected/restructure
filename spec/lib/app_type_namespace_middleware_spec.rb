@@ -57,6 +57,8 @@ RSpec.describe AppTypeNamespaceMiddleware do
     unscoped_paths.push(
       '/admin/home',
       '/handlebars-test/gen-abc123/templates/x.js',
+      '/app_version',
+      '/app_version.json',
       '/pages/version',
       '/pages/version.json'
     )
@@ -88,6 +90,8 @@ RSpec.describe AppTypeNamespaceMiddleware do
     unscoped_paths.push(
       '/admin/home',
       '/handlebars-test/gen-abc123/templates/x.js',
+      '/app_version',
+      '/app_version.json',
       '/pages/version',
       '/pages/version.json'
     )
@@ -122,6 +126,7 @@ RSpec.describe AppTypeNamespaceMiddleware do
       'prefixes' => described_class::UNSCOPED_ROUTE_PREFIXES,
       'patterns' => [
         '^/handlebars-[^/]+(/|$(?![\\s\\S]))',
+        '^/app_version(\\.\\w+)?$(?![\\s\\S])',
         '^/pages/version(\\.\\w+)?$(?![\\s\\S])'
       ]
     )
@@ -150,6 +155,34 @@ RSpec.describe AppTypeNamespaceMiddleware do
 
       expect(has_route || File.exist?(public_path) || File.symlink?(public_path))
         .to be(true), "Expected #{prefix.inspect} to correspond to a real route or public resource"
+    end
+  end
+
+  it 'only includes patterns that match real routes or public resources' do
+    route_paths = Rails.application.routes.routes.flat_map do |route|
+      route_path = route.path.spec.to_s.split('(', 2).first
+      route_path = route_path.gsub(%r{:[^/]+}, 'version').gsub(%r{\*[^/]+}, 'x')
+      [route_path, "#{route_path}.json"]
+    end.uniq
+    public_paths = Rails.public_path.children.map { |path| "/#{path.basename}" }
+
+    described_class::UNSCOPED_PATH_PATTERNS.each do |pattern|
+      matching_paths = (route_paths + public_paths).grep(pattern)
+      has_route = matching_paths.any? do |path|
+        %i[get post].any? do |method|
+          route = Rails.application.routes.recognize_path(path, method:)
+          route[:controller] != 'bad_route' || route[:action] != 'not_routed'
+        rescue ActionController::RoutingError
+          false
+        end
+      end
+      has_public_resource = public_paths.any? do |path|
+        resource_path = Rails.public_path.join(path.delete_prefix('/'))
+        pattern.match?(path) && (resource_path.exist? || resource_path.symlink?)
+      end
+
+      expect(has_route || has_public_resource).to be(true),
+                                                  "Expected #{pattern.inspect} to match a real route or public resource"
     end
   end
 

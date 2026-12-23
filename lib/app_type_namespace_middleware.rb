@@ -28,9 +28,10 @@ class AppTypeNamespaceMiddleware
     /sounds /fonts /app_specific
   ].freeze
 
-  # Static template bundles and the shared version endpoint are app-independent.
+  # Static template bundles and both the dedicated and legacy version endpoints are app-independent.
   UNSCOPED_PATH_PATTERNS = [
     %r{\A/handlebars-[^/]+(/|\z)},
+    %r{\A/app_version(\.\w+)?\z},
     %r{\A/pages/version(\.\w+)?\z}
   ].freeze
 

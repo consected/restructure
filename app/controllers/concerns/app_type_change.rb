@@ -74,6 +74,7 @@ module AppTypeChange
       return canonicalize_app_type_namespace(app_type) || true
     end
 
+    # Keep the legacy /pages/version request exempt for existing callers; new code uses /app_version.
     return true if controller_name == 'pages' && action_name == 'show' && params[:id] == 'version'
 
     false

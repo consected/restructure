@@ -16,6 +16,7 @@ describe('app namespace paths', function () {
       prefixes: ['/admin', '/users', '/favicon.png'],
       patterns: [
         '^/handlebars-[^/]+(/|$(?![\\s\\S]))',
+        '^/app_version(\\.\\w+)?$(?![\\s\\S])',
         '^/pages/version(\\.\\w+)?$(?![\\s\\S])'
       ]
     };
@@ -74,6 +75,7 @@ describe('app namespace paths', function () {
       '/admin/users',
       '/users/sign_in',
       '/favicon.png',
+      '/app_version.json',
       '/pages/version.json',
       '/handlebars-test/gen-abc123/templates/x.js'
     ].forEach(function (path) {
@@ -104,6 +106,7 @@ describe('app namespace paths', function () {
 
     [
       '/users/sign_in',
+      '/app_version.json',
       '/pages/version.json',
       '/handlebars-test/templates/x.js',
       '/reports/summary'

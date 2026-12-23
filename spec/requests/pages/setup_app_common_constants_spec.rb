@@ -50,6 +50,7 @@ RSpec.describe 'Application setup common constants', type: :request do
     )&.captures&.first
     expect(signed_in_config).to be_present
     expect(JSON.parse(signed_in_config)).to eq(AppTypeNamespaceMiddleware.unscoped_client_config)
+    expect(AppTypeNamespaceMiddleware.unscoped_path?('/app_version.json')).to be(true)
   end
 
   it 'embeds the allowlisted common constants and excludes sensitive settings' do
