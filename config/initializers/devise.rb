@@ -289,3 +289,13 @@ Devise.setup do |config|
   # changed. Defaults to true, so a user is signed in automatically after changing a password.
   config.sign_in_after_change_password = true
 end
+
+# Loading a sign-in page must not refresh the inactivity timer of a scope that is still signed in. A timed out
+# session is sent to its sign-in page by the client session timer, so this would otherwise extend another
+# session without any user action. Expiry is still enforced. Set before Devise's own callbacks, which can fetch
+# the scope being signed in to.
+Rails.application.config.to_prepare do
+  Devise::SessionsController.prepend_before_action(only: :new) do |controller|
+    controller.request.env['devise.skip_trackable'] = true
+  end
+end

@@ -63,8 +63,8 @@ describe 'admin session timeout via shared authentication gate', type: :request 
 
     get '/'
 
-    expected_timeout = Settings::AdminTimeout.to_i
-    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout}, \"/admins/sign_in\")")
+    expected = { seconds: Settings::AdminTimeout.to_i, sign_in_path: '/admins/sign_in', sign_out_path: '/admins/sign_out' }
+    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected.to_json})")
   end
 
   it 'uses the shorter timeout when an admin and matching user are both signed in' do
@@ -75,9 +75,9 @@ describe 'admin session timeout via shared authentication gate', type: :request 
 
     get '/'
 
-    expected_timeout = @admin.timeout_in.to_i
-    expect(expected_timeout).to be < @user.timeout_in.to_i
-    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout}, \"/admins/sign_in\")")
+    expected = { seconds: @admin.timeout_in.to_i, sign_in_path: '/admins/sign_in', sign_out_path: '/admins/sign_out' }
+    expect(expected[:seconds]).to be < @user.timeout_in.to_i
+    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected.to_json})")
   end
 
   it 'sends the user to the user sign-in page when the user timeout is the shorter one' do
@@ -88,9 +88,9 @@ describe 'admin session timeout via shared authentication gate', type: :request 
 
     get '/'
 
-    expected_timeout = @user.timeout_in.to_i
-    expect(expected_timeout).to be < @admin.timeout_in.to_i
-    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout}, \"/users/sign_in\")")
+    expected = { seconds: @user.timeout_in.to_i, sign_in_path: '/users/sign_in', sign_out_path: '/users/sign_out' }
+    expect(expected[:seconds]).to be < @admin.timeout_in.to_i
+    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected.to_json})")
   end
 
   it 'does not extend a signed-in user session when the admin sign-in page is loaded' do
@@ -106,6 +106,22 @@ describe 'admin session timeout via shared authentication gate', type: :request 
       get '/masters/search'
       expect(flash[:timedout]).to be(true),
                                   'user session should have timed out 40 minutes after its last real request'
+    end
+  end
+
+  it 'does not extend a signed-in admin session when the admin sign-in page is loaded' do
+    change_setting('AdminTimeout', 30.minutes)
+    base = Time.current
+
+    travel_to(base) do
+      sign_in @admin, scope: :admin
+      get '/pages/version.json', xhr: true
+    end
+    travel_to(base + 20.minutes) { get new_admin_session_path }
+    travel_to(base + 40.minutes) do
+      get '/'
+      expect(flash[:timedout]).to be(true),
+                                  'admin session should have timed out 40 minutes after its last real request'
     end
   end
 end

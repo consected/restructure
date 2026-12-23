@@ -15,11 +15,6 @@ class ApplicationController < ActionController::Base
   # Prevent CSRF attacks by raising an exception.
   # For APIs, you may want to use :null_session instead.
   protect_from_forgery with: :exception
-  # Sign-in pages are where a timed out session is sent (see the client session timer). Loading them
-  # must not refresh the inactivity timer of a scope that is still signed in, as that would extend
-  # the session without any user action. Expiry is still enforced.
-  prepend_before_action :skip_inactivity_refresh_on_sign_in_page,
-                        if: -> { is_a?(Devise::SessionsController) && action_name == 'new' }
   before_action :log_access_for_current_user
   before_action :check_temp_passwords
   before_action :prevent_cache
@@ -27,10 +22,6 @@ class ApplicationController < ActionController::Base
   after_action -> { flash.discard }, if: -> { request.xhr? }
 
   protected
-
-  def skip_inactivity_refresh_on_sign_in_page
-    request.env['devise.skip_trackable'] = true
-  end
 
   def class_parent_name
     self.class.name.split('::')[-2] || 'Object'
