@@ -6,7 +6,7 @@
 
   _fpa.version = '<%=Application.version%>-<%=Application.server_cache_version%>';
   _fpa.state.now = _fpa.utils.DateTime.now().toUTC().toISO();
-  _fpa.status.session = new _fpa.session(<%= client_session_timeout_seconds || "null" %>);
+  _fpa.status.session = new _fpa.session(<%= client_session_timeout_seconds || "null" %>, <%= client_session_sign_in_path.to_json.html_safe %>);
   _fpa.current_locale = 'en';
   _fpa.env_name = '<%=Settings::EnvironmentName%>';
   _fpa.layout = {item_blocks: <%= layout_item_block_sizes.to_json.html_safe %> };

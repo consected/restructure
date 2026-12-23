@@ -27,6 +27,7 @@ require 'rails_helper'
 # timeout when an admin is also signed in as their matching user (#1684).
 describe 'admin session timeout via shared authentication gate', type: :request do
   include UserSupport
+  include ActiveSupport::Testing::TimeHelpers
 
   before do
     @original_admin_timeout = Settings::AdminTimeout
@@ -63,7 +64,7 @@ describe 'admin session timeout via shared authentication gate', type: :request 
     get '/'
 
     expected_timeout = Settings::AdminTimeout.to_i
-    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout})")
+    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout}, \"/admins/sign_in\")")
   end
 
   it 'uses the shorter timeout when an admin and matching user are both signed in' do
@@ -76,6 +77,35 @@ describe 'admin session timeout via shared authentication gate', type: :request 
 
     expected_timeout = @admin.timeout_in.to_i
     expect(expected_timeout).to be < @user.timeout_in.to_i
-    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout})")
+    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout}, \"/admins/sign_in\")")
+  end
+
+  it 'sends the user to the user sign-in page when the user timeout is the shorter one' do
+    change_setting('AdminTimeout', 30.minutes)
+    change_setting('UserTimeout', 10.minutes)
+    sign_in @admin, scope: :admin
+    sign_in @user, scope: :user
+
+    get '/'
+
+    expected_timeout = @user.timeout_in.to_i
+    expect(expected_timeout).to be < @admin.timeout_in.to_i
+    expect(response.body).to include("_fpa.status.session = new _fpa.session(#{expected_timeout}, \"/users/sign_in\")")
+  end
+
+  it 'does not extend a signed-in user session when the admin sign-in page is loaded' do
+    change_setting('UserTimeout', 30.minutes)
+    base = Time.current
+
+    travel_to(base) do
+      sign_in @user, scope: :user
+      get '/pages/version.json', xhr: true
+    end
+    travel_to(base + 20.minutes) { get new_admin_session_path }
+    travel_to(base + 40.minutes) do
+      get '/masters/search'
+      expect(flash[:timedout]).to be(true),
+                                  'user session should have timed out 40 minutes after its last real request'
+    end
   end
 end

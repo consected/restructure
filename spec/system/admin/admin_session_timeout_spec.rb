@@ -165,6 +165,19 @@ describe 'admin session timeout via shared authentication gate', js: true, drive
     expect(page).to have_css('.flash .alert-warning', count: 1, wait: 5)
   end
 
+  it 'returns to the admin sign-in page when the admin session times out, not the root path' do
+    change_setting('AdminTimeout', 30.seconds)
+    change_setting('UserTimeout', 10.minutes)
+
+    admin_sign_in_with_2fa
+    sign_in_matching_user_too
+
+    # Real-time wait: the client timer redirects once the admin session has expired on the server
+    sleep 35
+
+    expect(page).to have_current_path('/admins/sign_in', wait: 20)
+  end
+
   it 'keeps the admin session alive across AdminTimeout when only shared XHR keep-alive requests occur' do
     admin_timeout = 30
     change_setting('AdminTimeout', admin_timeout.seconds)

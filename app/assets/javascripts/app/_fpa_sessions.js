@@ -1,6 +1,7 @@
-_fpa.session = function (timeout) {
+_fpa.session = function (timeout, sign_in_path) {
   if (!timeout) return;
   this.timeout = timeout;
+  this.sign_in_path = sign_in_path || '/';
   this.default_timeout = timeout + this.tick / 1000;
   if (timeout <= this.alarm_time) this.alarm_time = timeout * 0.7;
   this.start_counting(true);
@@ -59,7 +60,7 @@ _fpa.session.prototype = {
       console.log("timed out!");
       // Prevent an unsaved form blocking the return to the home page
       $('.field-was-changed').removeClass('field-was-changed');
-      window.location.href = "/";
+      window.location.href = this.sign_in_path;
     } else {
       if (this.alarmed) {
         _fpa.clear_flash_notices();

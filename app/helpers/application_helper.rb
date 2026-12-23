@@ -27,9 +27,22 @@ module ApplicationHelper
     object_instance.class.definition.full_item_type_name.hyphenate
   end
 
-  # Use the shortest signed-in scope timeout so a warning precedes either session expiring.
+  # The shortest of the signed-in scope timeouts, as [sign-in path, seconds], for the client session timer.
+  # A timed out session is sent to the sign-in page for its own scope. If the timeouts are equal, the admin
+  # session is used.
+  def client_session_timeout
+    sessions = {}
+    sessions[new_admin_session_path] = current_admin.timeout_in.to_i if current_admin
+    sessions[new_user_session_path] = current_user.timeout_in.to_i if current_user
+    sessions.min_by { |_path, seconds| seconds }
+  end
+
   def client_session_timeout_seconds
-    [current_user&.timeout_in, current_admin&.timeout_in].compact.map(&:to_i).min
+    client_session_timeout&.last
+  end
+
+  def client_session_sign_in_path
+    client_session_timeout&.first
   end
 
   # For dynamic models using option types, add a URL marker for substitution on the front end
