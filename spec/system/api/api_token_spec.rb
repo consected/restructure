@@ -53,8 +53,7 @@ describe 'API tokens and CSRF', js: true, driver: $browser_driver do
                            user_token: @user_authentication_token
     curl = <<~END_STR
       curl -XGET -s \
-      "#{options[:server]}/masters/#{options[:master_id]}.json?"\
-      "use_app_type=#{options[:app_type]}&"\
+      "#{options[:server]}/app_types/#{options[:app_type]}/masters/#{options[:master_id]}.json?"\
       "user_email=#{options[:user_email]}&"\
       "user_token=#{options[:user_token]}"
     END_STR
@@ -75,8 +74,7 @@ describe 'API tokens and CSRF', js: true, driver: $browser_driver do
 
     curl = <<~END_STR
       curl -XPOST -s \
-      "#{options[:server]}/masters/create.json?"\
-      "use_app_type=#{options[:app_type]}&"\
+      "#{options[:server]}/app_types/#{options[:app_type]}/masters/create.json?"\
       "user_email=#{options[:user_email]}&"\
       "user_token=#{options[:user_token]}" \
       -d '' #{extras}
@@ -100,7 +98,7 @@ describe 'API tokens and CSRF', js: true, driver: $browser_driver do
 
     curl = <<~END_STR
       curl -XGET -s #{header_args.join(' ')} \
-      "#{options[:server]}/masters/#{options[:master_id]}.json?use_app_type=#{options[:app_type]}"
+      "#{options[:server]}/app_types/#{options[:app_type]}/masters/#{options[:master_id]}.json"
     END_STR
 
     `#{curl}`
@@ -122,7 +120,7 @@ describe 'API tokens and CSRF', js: true, driver: $browser_driver do
 
     curl = <<~END_STR
       curl -XPOST -s #{header_args.join(' ')} \
-      "#{options[:server]}/masters/create.json?use_app_type=#{options[:app_type]}" \
+      "#{options[:server]}/app_types/#{options[:app_type]}/masters/create.json" \
       -d '' #{extras}
     END_STR
     `#{curl}`
@@ -148,7 +146,7 @@ describe 'API tokens and CSRF', js: true, driver: $browser_driver do
 
     curl = <<~END_STR
       curl -XGET -s -D - -o /dev/null #{header_args.join(' ')} \
-      "#{options[:server]}/masters/#{options[:master_id]}.json?use_app_type=#{options[:app_type]}"
+      "#{options[:server]}/app_types/#{options[:app_type]}/masters/#{options[:master_id]}.json"
     END_STR
 
     `#{curl}`
@@ -221,8 +219,7 @@ describe 'API tokens and CSRF', js: true, driver: $browser_driver do
       curl -XGET -s \
       -H "X-User-Email: #{@user.email}" \
       -H "X-User-Token: #{@user_authentication_token}" \
-      "#{server_url}/masters/#{@master.id}.json?"\
-      "use_app_type=#{@user.app_type_id}&"\
+      "#{server_url}/app_types/#{@user.app_type_id}/masters/#{@master.id}.json?"\
       "user_email=#{@user.email}&"\
       "user_token=badtoken"
     END_STR

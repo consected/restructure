@@ -19,25 +19,13 @@ module NfsStore
     # @return [NfsStore::Manage::Container]
     def create_file_store
       user = file_store_user
-      orig_app_type_id = user.app_type_id
       admin_app_type_id = admin_file_store_app_type_id
-      user.app_type_id = admin_app_type_id if admin_app_type_id && admin_app_type_id != orig_app_type_id
 
-      master.current_user = user
-
-      safe_name = name.gsub('/', '_')
-      container = NfsStore::Manage::Container.create_in_current_app user:,
-                                                                    name: safe_name,
-                                                                    extra_params: {
-                                                                      master:,
-                                                                      create_with_role: nfs_role
-                                                                    }
-      container.current_user = user
-      ModelReference.create_with self, container, force_create: true
-
-      @file_store = container
-    ensure
-      user&.app_type_id = orig_app_type_id if admin_app_type_id && admin_app_type_id != orig_app_type_id
+      if admin_app_type_id && admin_app_type_id != user.app_type_id
+        user.with_app_type(admin_app_type_id) { create_file_store_for_user(user) }
+      else
+        create_file_store_for_user(user)
+      end
     end
 
     #
@@ -95,6 +83,22 @@ module NfsStore
     end
 
     private
+
+    def create_file_store_for_user(user)
+      master.current_user = user
+
+      safe_name = name.gsub('/', '_')
+      container = NfsStore::Manage::Container.create_in_current_app user:,
+                                                                    name: safe_name,
+                                                                    extra_params: {
+                                                                      master:,
+                                                                      create_with_role: nfs_role
+                                                                    }
+      container.current_user = user
+      ModelReference.create_with self, container, force_create: true
+
+      @file_store = container
+    end
 
     #
     # The user that matches the current admin

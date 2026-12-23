@@ -121,6 +121,7 @@ RSpec.describe SaveTriggers::Background, type: :model do
           item_class: @activity_log.class.name,
           item_id: @activity_log.id,
           user_id: @user.id,
+          app_type_id: @user.app_type_id,
           triggers: config.as_json
         )
       end
@@ -507,6 +508,24 @@ RSpec.describe SaveTriggersBackgroundJob, type: :job do
           triggers:
         )
       end.not_to raise_error
+    end
+
+    it 'applies the app type captured when the background job was queued' do
+      selected_app_type = create_app_type(name: "background-app-#{SecureRandom.hex(4)}",
+                                          label: 'Background app type')
+      allow(Rails.logger).to receive(:info)
+      allow(Rails.logger).to receive(:debug)
+      allow_any_instance_of(SaveTriggers::Log).to receive(:perform) do |trigger|
+        expect(trigger.item.current_user.app_type_id).to eq(selected_app_type.id)
+      end
+
+      SaveTriggersBackgroundJob.perform_now(
+        item_class: @activity_log.class.name,
+        item_id: @activity_log.id,
+        user_id: @user.id,
+        app_type_id: selected_app_type.id,
+        triggers: [{ 'log' => { 'message' => 'App type test', 'severity' => 'info' } }]
+      )
     end
 
     it 'raises error when nil user_id is passed' do

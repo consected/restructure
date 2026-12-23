@@ -267,7 +267,7 @@ module Messaging
       self.ignore_no_recipients ||= ignore_no_recipients
       self.for_item ||= for_item
       self.on_complete_config ||= on_complete_config
-      self.batch_user ||= alt_batch_user
+      self.batch_user = alt_batch_user if alt_batch_user
 
       # Check if recipient records have been set in the recipient_data (typically from SaveTriggers::Notify)
       # If not, we just have a list of emails or phones
@@ -755,7 +755,7 @@ module Messaging
               "User is not found for BatchUserEmail '#{Settings::BatchUserEmail}' for message notifications"
       end
 
-      @batch_user.app_type = Settings.bulk_msg_app
+      @batch_user.effective_app_type_id = Settings.bulk_msg_app&.id
       @batch_user
     end
 

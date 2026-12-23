@@ -240,11 +240,9 @@ module NfsStore
         Settings.nfs_store_default_app_type_id
       end
 
-      # Convenience wrapper around the class method. NOTE: this instance method
-      # does NOT restore the user's app_type_id after the call. Use
-      # NfsStoreJob#setup_container_file_current_user (which wraps in begin/ensure)
-      # whenever a restore is required. Calling this directly is safe only when
-      # the caller takes responsibility for restoring the user's in-memory state.
+      # Convenience wrapper around the class method. It sets up the container file's current user
+      # in the effective NFS app type context for later use. This only changes in-memory state;
+      # users.app_type_id is never modified.
       # @see ProcessHandler.setup_container_file_current_user
       def setup_container_file_current_user(container_file)
         self.class.setup_container_file_current_user(container_file, app_type_id_for_file_user)
@@ -253,7 +251,8 @@ module NfsStore
       #
       # Set the current_user in the supplied container_file. If the #user of the container_file
       # is no longer active, or has no nfs_store group roles, use the Batch User instead,
-      # setting it to the in_app_type_id app.
+      # setting it to the in_app_type_id app. Otherwise, keep the user's effective app type in
+      # the default NFS app context for role checks and later processing, without persisting it.
       # @param [NfsStore::Manage::ContainerFile] container_file
       # @param [Integer] in_app_type_id - id of the Admin::AppType for the Batch User if needed
       def self.setup_container_file_current_user(container_file, in_app_type_id)
@@ -275,7 +274,7 @@ module NfsStore
           # be invisible if we checked before normalizing.
           if user.app_type_id != default_app_type_id
             Rails.logger.warn "ProcessHandler - temporarily switching user #{user.id} app_type_id from #{user.app_type_id} to #{default_app_type_id}"
-            user.app_type_id = default_app_type_id
+            user.effective_app_type_id = default_app_type_id
           end
 
           unless user_has_nfs_group_role?(user)

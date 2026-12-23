@@ -126,8 +126,8 @@ describe 'user session timeout', js: true, driver: $browser_driver do
     trigger_session_warning
 
     expect(page).to have_css('.flash .alert-warning', wait: 5)
-    expect(page).to have_css('a[href="/pages/version.json"]', text: 'Continue working')
-    expect(page).to have_no_css('a[href="/pages/version.json"][onclick]')
+    expect(page).to have_css('a[href="/app_version.json"]', text: 'Continue working')
+    expect(page).to have_no_css('a[href="/app_version.json"][onclick]')
     expect(page).to have_css('a.session-warning-continue', text: 'Continue working')
   end
 

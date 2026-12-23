@@ -13,8 +13,9 @@ class SaveTriggersBackgroundJob < ApplicationJob
   # @param [Integer] item_id - the ID of the item
   # @param [Integer] user_id - the ID of the user to run as
   # @param [Array<Hash>] triggers - array of trigger configurations
+  # @param [Integer, nil] app_type_id - app type selected by the request that queued the job
   # @param [Hash, nil] context - explicitly selected foreground values for the background triggers
-  def perform(item_class:, item_id:, user_id:, triggers:, context: nil)
+  def perform(item_class:, item_id:, user_id:, triggers:, app_type_id: nil, context: nil)
     Rails.logger.info "[SaveTriggersBackgroundJob] Starting for #{item_class}##{item_id}"
 
     # Resolve the model class via the Resources::Models registry (allow-list) rather
@@ -41,6 +42,7 @@ class SaveTriggersBackgroundJob < ApplicationJob
     # Set the current user
     if user_id
       user = User.find(user_id)
+      user.effective_app_type_id = app_type_id if app_type_id
       item.current_user = user
       set_context_current_user(context, user)
     end

@@ -39,7 +39,7 @@ _fpa.activity_logs.generate_postprocessors = function (item_type_name, option_ty
 
   _fpa.postprocessors_activity_logs['open_activity_log__' + item_type_name] = function (link, block, href) {
     var master_id = link.attr('data-master-id');
-    _fpa.send_ajax_request('/masters/' + master_id + '/activity_log/' + item_type_name_plural, {
+    _fpa.send_ajax_request(_fpa.app_paths.app_path('/masters/' + master_id + '/activity_log/' + item_type_name_plural), {
       try_app_callback: function () {
         // if($(href).length === 0) {
         //   var n = item_type_name.replace(/_/g, '-');

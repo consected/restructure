@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require_relative 'boot'
 
 require 'rails'
@@ -17,6 +19,7 @@ require 'action_view/railtie'
 # Require the gems listed in Gemfile, including any gems
 # you've limited to :test, :development, or :production.
 Bundler.require(*Rails.groups)
+require_relative '../lib/app_type_namespace_middleware'
 
 module Fpa1
   class Application < Rails::Application
@@ -31,6 +34,10 @@ module Fpa1
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")
     config.active_record.schema_format = :sql
+    # Rewrite app namespaces before all middleware: host authorization, static files, sessions,
+    # Warden, Devise failure handling, and routing all inspect PATH_INFO/SCRIPT_NAME. This also
+    # rejects unscoped paths beneath a namespace before static-file middleware can serve them.
+    config.middleware.insert_before 0, AppTypeNamespaceMiddleware
 
     # Enables YJIT as of Ruby 3.3, to bring sizeable performance improvements.
     # Moved here from config/initializers/new_framework_defaults_7_2.rb (issue #1015).

@@ -59,7 +59,7 @@ _fpa.session.prototype = {
       console.log("timed out!");
       // Prevent an unsaved form blocking the return to the home page
       $('.field-was-changed').removeClass('field-was-changed');
-      window.location.href = "/";
+      window.location.href = _fpa.app_paths.app_path("/");
     } else {
       if (this.alarmed) {
         _fpa.clear_flash_notices();
@@ -68,7 +68,7 @@ _fpa.session.prototype = {
         let tr = this.time_remaining();
         let trmin = Math.round(tr / 60);
         console.log(`Session will timeout in ${tr} seconds`)
-        var msg = `<p>Your session will time out in ${trmin} ${trmin == 1 ? 'minute' : 'minutes'}.</p><p><a href="/pages/version.json" data-remote="true" class="btn btn-warning session-warning-continue">Continue working</a> to continue working</a> or <a href="/users/sign_out"  data-method="delete" class="btn btn-default">logout</a></p>`;
+        var msg = `<p>Your session will time out in ${trmin} ${trmin == 1 ? 'minute' : 'minutes'}.</p><p><a href="/app_version.json" data-remote="true" class="btn btn-warning session-warning-continue">Continue working</a> to continue working</a> or <a href="/users/sign_out" data-method="delete" class="btn btn-default">logout</a></p>`;
         var warning = _fpa.flash_notice(msg, 'warning');
         warning.find('a.session-warning-continue').on('click', function () {
           _fpa.status.session.reset_timeout();

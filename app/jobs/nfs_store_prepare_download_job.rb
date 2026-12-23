@@ -15,7 +15,7 @@ class NfsStorePrepareDownloadJob < ApplicationJob
       raise ActiveRecord::RecordNotFound, 'Download user no longer exists' unless user
 
       # Match the user's app context at request time without persisting it to their profile.
-      user.app_type_id = app_type_id
+      user.effective_app_type_id = app_type_id
       raise FsException::NoAccess, 'User no longer has access to the selected application' unless user.app_type_valid?
 
       prepared_download = NfsStore::PreparedDownload.new
@@ -93,7 +93,9 @@ class NfsStorePrepareDownloadJob < ApplicationJob
   end
 
   def download_link(token, app_type_id)
-    "#{Settings::BaseUrl}/nfs_store/downloads/prepared/#{token}?use_app_type=#{app_type_id}&no_redirect=true"
+    app_type = Admin::AppType.find(app_type_id)
+    "#{Settings::BaseUrl.chomp('/')}#{AppTypeNamespaceMiddleware.namespace_for(app_type)}" \
+      "/nfs_store/downloads/prepared/#{token}"
   end
 
   # Format here rather than in the template, since template formatters on nested

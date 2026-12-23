@@ -55,4 +55,6 @@
 //= require ./big_select/big_select.js
 //= require js-yaml/dist/js-yaml 
 
+//= require app/_fpa
+//= require app/_fpa_app_paths
 //= require_tree ./app

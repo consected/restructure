@@ -726,6 +726,9 @@
     return $.param(data);
   });
 
+  Handlebars.registerHelper('app_path', function (path) {
+    return _fpa.app_paths.app_path(path);
+  });
 
   Handlebars.registerHelper('in', function (context, key, items, options) {
 

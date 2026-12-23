@@ -19,6 +19,7 @@ describe 'API authentication failure logging', type: :request do
     expect(@user_authentication_token).to be_present
     @good_email = @user.email
     @good_app_type = @user.app_type_id
+    @good_app_type_name = @user.app_type.name
   end
 
   after(:all) do
@@ -54,9 +55,8 @@ describe 'API authentication failure logging', type: :request do
       allow(Rails.logger).to receive(:warn).and_call_original
 
       # Act: Make an API request with a bad token
-      get '/masters.json',
+      get "/app_types/#{@good_app_type_name}/masters.json",
           params: {
-            use_app_type: @good_app_type,
             user_email: @good_email,
             user_token: 'invalid_token_xyz'
           }
@@ -76,9 +76,8 @@ describe 'API authentication failure logging', type: :request do
       allow(Rails.logger).to receive(:warn).and_call_original
 
       # Act: Make an API request with a bad email
-      get '/masters.json',
+      get "/app_types/#{@good_app_type_name}/masters.json",
           params: {
-            use_app_type: @good_app_type,
             user_email: 'nonexistent@example.com',
             user_token: @user_authentication_token
           }
@@ -98,9 +97,8 @@ describe 'API authentication failure logging', type: :request do
       allow(Rails.logger).to receive(:warn).and_call_original
 
       # Act: Make an API request with no token
-      get '/masters.json',
+      get "/app_types/#{@good_app_type_name}/masters.json",
           params: {
-            use_app_type: @good_app_type,
             user_email: @good_email
           }
 
@@ -125,9 +123,8 @@ describe 'API authentication failure logging', type: :request do
 
       # Act: Make an API request with a bad token
       bad_token = 'super_secret_bad_token_12345'
-      get '/masters.json',
+      get "/app_types/#{@good_app_type_name}/masters.json",
           params: {
-            use_app_type: @good_app_type,
             user_email: @good_email,
             user_token: bad_token
           }
@@ -144,16 +141,15 @@ describe 'API authentication failure logging', type: :request do
       allow(Rails.logger).to receive(:warn).and_call_original
 
       # Act: Make an API request with a bad token
-      get '/masters.json',
+      get "/app_types/#{@good_app_type_name}/masters.json",
           params: {
-            use_app_type: @good_app_type,
             user_email: @good_email,
             user_token: 'badtoken'
           }
 
       # Assert: Verify that context is logged (path, method, email, app_type)
       expect(Rails.logger).to have_received(:warn).with(
-        a_string_matching(/masters|GET|#{Regexp.escape(@good_email)}|use_app_type|#{@good_app_type}/)
+        a_string_matching(/app_types\/#{Regexp.escape(@good_app_type_name)}\/masters|GET|#{Regexp.escape(@good_email)}|app_type=#{Regexp.escape(@good_app_type_name)}/)
       )
     end
 
@@ -165,9 +161,8 @@ describe 'API authentication failure logging', type: :request do
       master = create_master(@user)
 
       # Act: Make an authenticated API request with good token to get a specific master
-      get "/masters/#{master.id}.json",
+      get "/app_types/#{@good_app_type_name}/masters/#{master.id}.json",
           params: {
-            use_app_type: @good_app_type,
             user_email: @good_email,
             user_token: @user_authentication_token
           }

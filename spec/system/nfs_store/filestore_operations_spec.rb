@@ -744,13 +744,14 @@ describe 'Filestore file operations', js: true, driver: $browser_driver, type: :
                                                               content_template_name: 'server prepared download ready')
                                                       .order(:id).last
         expect(notification).not_to be_nil
-        expect(notification.generated_content).to include("use_app_type=#{@user.app_type_id}")
+        expect(notification.generated_content)
+          .to include("/app_types/#{@user.app_type.name}/nfs_store/downloads/prepared/")
         user_download_dir = File.dirname(NfsStore::PreparedDownload.new.path_for(user_id: @user.id, token: 'A' * 43))
         archive_path = Dir.glob(File.join(user_download_dir, '*.zip')).first
         expect(archive_path).to be_present
 
         token = File.basename(archive_path, '.zip')
-        download_url = "/nfs_store/downloads/prepared/#{token}?use_app_type=#{@user.app_type_id}&no_redirect=true"
+        download_url = "/app_types/#{@user.app_type.name}/nfs_store/downloads/prepared/#{token}"
         with_browser_download_dir do |directory|
           visit download_url
           downloaded = wait_for_downloaded_file(directory)

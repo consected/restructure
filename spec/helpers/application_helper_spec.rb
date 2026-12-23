@@ -414,7 +414,8 @@ describe '#master_templates_skeleton_cache_key' do
     2.times { expect(helper.master_templates_skeleton_cache_key(force_user_or_admin: @user)).to eq('a-key') }
 
     expect(MasterTemplates::SkeletonSignature).to have_received(:new).once
-    expect(signature).to have_received(:cache_key).with(user_or_admin: @user, paired_user: @user).twice
+    expect(signature).to have_received(:cache_key)
+      .with(user_or_admin: @user, paired_user: @user, script_name: '').twice
   end
 
   it 'builds a skeleton key when no user or admin is available' do

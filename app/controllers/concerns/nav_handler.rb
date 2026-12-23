@@ -9,7 +9,7 @@ module NavHandler
     return true if request.xhr?
 
     admin_view = current_admin && (is_a?(AdminController) || controller_path.start_with?('admin/') ||
-                                   (controller_name == 'pages' && action_name == 'index'))
+                                   (controller_name == 'pages' && action_name.in?(%w[index admin_home])))
 
     @primary_navs = []
     @app_type_switches = nil
@@ -140,7 +140,7 @@ module NavHandler
   def setup_admin_sub_nav(admin_sub)
     if current_admin
       admin_sub << { label: 'manage', url: '/', route: '#root' }
-      admin_sub << { label: 'admin password', url: edit_admin_registration_path,
+      admin_sub << { label: 'admin password', url: namespaced_auth_path(:edit_admin_registration_path),
                      extras: { 'data-do-action' => 'admin-change-password' } }
       admin_sub << { label: 'logout admin', url: '/admins/sign_out',
                      extras: { method: :delete, 'data-do-action' => 'admin-logout' } }

@@ -109,7 +109,7 @@ _fpa.reports = {
         var dct_report = dct_parts[2];
         var dct_search = $(this).html().trim();
 
-        var url = "/reports/" + dct_report + ".json?&search_attrs[" + dct_field + "]=" + dct_search + "&commit=search";
+        var url = _fpa.app_paths.app_path("/reports/" + dct_report + ".json?&search_attrs[" + dct_field + "]=" + dct_search + "&commit=search");
 
         var new_l = $('<a href="' + url + '" data-remote="true" data-result-target="#modal_results_block" data-result-target-force="true" data-template="modal-pi-search-results-template" title="click to search">' + $(this).html() + '</a>');
 
@@ -338,7 +338,7 @@ _fpa.reports = {
 
 
     if (dct_action == 'download files') {
-      var $f = $('<form id="itemselection-for-report" method="post" action="/nfs_store/downloads/multi" target="download_files"><input type="hidden" name="nfs_store_download[container_id]" value="multi"><input name="authenticity_token" type="hidden" class="set-auth-token" value="" /></form>');
+      var $f = $('<form id="itemselection-for-report" method="post" action="' + _fpa.app_paths.app_path('/nfs_store/downloads/multi') + '" target="download_files"><input type="hidden" name="nfs_store_download[container_id]" value="multi"><input name="authenticity_token" type="hidden" class="set-auth-token" value="" /></form>');
       _fpa.form_utils.set_auth_tokens($f);
       $f.on('submit', function (e) {
         e.preventDefault();
@@ -377,13 +377,13 @@ _fpa.reports = {
       });
     }
     else if (dct_action == 'add to list') {
-      var $f = $(`<form id="itemselection-for-report" method="post" action="/reports/${report_id}/add_to_list.json" class="report-add-to-list" data-remote="true"><input type="hidden" name="add_to_list[list_name]" value="${extra_val}"></form>`);
+      var $f = $(`<form id="itemselection-for-report" method="post" action="${_fpa.app_paths.app_path(`/reports/${report_id}/add_to_list.json`)}" class="report-add-to-list" data-remote="true"><input type="hidden" name="add_to_list[list_name]" value="${extra_val}"></form>`);
     }
     else if (dct_action == 'update list') {
-      var $f = $(`<form id="itemselection-for-report" method="post" action="/reports/${report_id}/update_list.json" class="report-update-list" data-remote="true"><input type="hidden" name="update_list[list_name]" value="${extra_val}"></form>`);
+      var $f = $(`<form id="itemselection-for-report" method="post" action="${_fpa.app_paths.app_path(`/reports/${report_id}/update_list.json`)}" class="report-update-list" data-remote="true"><input type="hidden" name="update_list[list_name]" value="${extra_val}"></form>`);
     }
     else if (dct_action == 'remove from list') {
-      var $f = $(`<form id="itemselection-for-report" method="post" action="/reports/${report_id}/remove_from_list.json" class="report-remove-from-list" data-remote="true"><input type="hidden" name="remove_from_list[list_name]" value="${extra_val}"></form>`);
+      var $f = $(`<form id="itemselection-for-report" method="post" action="${_fpa.app_paths.app_path(`/reports/${report_id}/remove_from_list.json`)}" class="report-remove-from-list" data-remote="true"><input type="hidden" name="remove_from_list[list_name]" value="${extra_val}"></form>`);
 
       var cblock = $outer.find('[data-result="#report-embedded"]').first();
       if (cblock.length == 0) cblock = $('body');
@@ -505,7 +505,7 @@ _fpa.reports = {
       var id = t.attr('data-report-id');
       _fpa.ajax_working(t);
       $.ajax({
-        url: '/reports/' + id + '.json?search_attrs=_use_defaults_',
+        url: _fpa.app_paths.app_path('/reports/' + id + '.json?search_attrs=_use_defaults_'),
         success: function (data) {
           _fpa.ajax_done(t);
           var res;

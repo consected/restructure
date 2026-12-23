@@ -100,12 +100,12 @@ var SecureView = function () {
 
   this.setup_search = function () {
     console.log('setup search')
-    var dp = this.download_path || '';
+    var dp = _fpa.app_paths.app_relative_path(this.download_path || '');
     if (dp.indexOf('/nfs_store/downloads/in/') >= 0) {
-      this.search_path = dp.replace('/nfs_store/downloads/in/', '/nfs_store/downloads/search_doc/in/');
+      this.search_path = _fpa.app_paths.app_path(dp.replace('/nfs_store/downloads/in/', '/nfs_store/downloads/search_doc/in/'));
     }
     else if (dp.indexOf('?') >= 0) {
-      this.search_path = dp.replace('?', '/search_doc?');
+      this.search_path = _fpa.app_paths.app_path(dp.replace('?', '/search_doc?'));
     }
 
     this.$search_form.attr('action', this.search_path);
@@ -1052,10 +1052,10 @@ var SecureView = function () {
     var display_page = _this.page_defaults.display;
 
     if (_this.preview_as == 'png') {
-      var $preview_item = $(`<img id="${page_id}" src="${url}" data-page-num="${page}" class="sv-img-not-loaded secure-view-page" data-secure-view-page="${page}" style="display: ${display_page}; width: 1px;" draggable="false" />`);
+      var $preview_item = $(`<img id="${page_id}" src="${_fpa.app_paths.app_path(url)}" data-page-num="${page}" class="sv-img-not-loaded secure-view-page" data-secure-view-page="${page}" style="display: ${display_page}; width: 1px;" draggable="false" />`);
     }
     else if (_this.preview_as == 'html') {
-      var $preview_item = $(`<iframe id="${page_id}" src="${url}" data-page-num="${page}" class="secure-view-page-iframe" data-secure-view-page="${page}" style="display: ${display_page};" ></iframe>`);
+      var $preview_item = $(`<iframe id="${page_id}" src="${_fpa.app_paths.app_path(url)}" data-page-num="${page}" class="secure-view-page-iframe" data-secure-view-page="${page}" style="display: ${display_page};" ></iframe>`);
     }
     else {
       console.log('preview_as not set');

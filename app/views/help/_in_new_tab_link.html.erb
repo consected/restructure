@@ -2,8 +2,8 @@
   begin
     if display_embedded?
   %>&nbsp;<%
-      new_tab_path = if request.path.start_with?('/content/')
-                       request.path
+      new_tab_path = if request.path_info.start_with?('/content/')
+                       "#{request.script_name}#{request.path_info}"
                      else
                        new_tab_params = { library: library, section: section, subsection: subsection }
                        new_tab_params[:back_path] = params[:back_path] if params[:back_path].present?

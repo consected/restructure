@@ -38,6 +38,8 @@ class User < ActiveRecord::Base
   before_validation :set_current_user_on_user_preferences
   before_create :build_user_preference_on_create
   before_save :set_app_type
+  # Register the concern's logging callback after the persisted app type has been validated.
+  include UserEffectiveAppType
 
   validates :first_name,
             presence: {
@@ -120,7 +122,7 @@ class User < ActiveRecord::Base
     raise FphsException, 'use_batch_user must specify an app' unless with_app
 
     with_app = with_app.id if with_app.is_a? Admin::AppType
-    bu.update(app_type_id: with_app)
+    bu.effective_app_type_id = with_app
     bu
   end
 
@@ -228,13 +230,14 @@ class User < ActiveRecord::Base
     @app_type_role_names ||= {}
 
     alt_app_type_id = conditions[:app_type_id] || app_type_id
+    cache_key = [conditions, alt_app_type_id]
 
-    got = @app_type_role_names[conditions]
+    got = @app_type_role_names[cache_key]
     return got if got
 
-    @app_type_role_names[conditions] = Admin::UserRole.active_app_roles(self, app_type: [alt_app_type_id, nil])
-                                                      .select('app_type_id, role_name').distinct.order(app_type_id: :asc)
-                                                      .pluck(:app_type_id, :role_name)
+    role_query = Admin::UserRole.active_app_roles(self, app_type: [alt_app_type_id, nil])
+    role_query = role_query.select('app_type_id, role_name').distinct.order(app_type_id: :asc)
+    @app_type_role_names[cache_key] = role_query.pluck(:app_type_id, :role_name)
   end
 
   # Send user confirmation email if self registering
@@ -307,7 +310,13 @@ class User < ActiveRecord::Base
 
   # Ensure that the app type being set for the user is valid and accessible to him
   def set_app_type
-    self.app_type_id = nil if app_type_id && !app_type_valid?
+    # Only validate an actual persisted-column change. Devise and other incidental saves
+    # must not rewrite this profile hint based on a request's effective app type.
+    return unless will_save_change_to_app_type_id?
+
+    stored_app_type_id = self[:app_type_id]
+    self[:app_type_id] = nil if stored_app_type_id &&
+                                !stored_app_type_id.in?(Admin::AppType.all_ids_available_to(self))
   end
 
   # Devise trackable/lockable saves the user record on every sign-in and failed

@@ -1,6 +1,8 @@
 _nfs_store.fs_browser = function ($outer) {
   'use strict';
 
+  _fpa.app_paths.normalize_rendered_paths($outer);
+
   var last_count = {};
 
   var attr_equals = function (attr, value) {

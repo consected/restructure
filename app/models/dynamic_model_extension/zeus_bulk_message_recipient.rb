@@ -45,30 +45,30 @@ module DynamicModelExtension
       zeus_bulk_message_status&.can_retry?
     end
 
-    def set_response current_user, response
-
+    def set_response(current_user, response)
       # The recipient update may run in a background job some time after
       # the bulk message was scheduled. If the user has switched to a
       # different app type since scheduling, their current app_type will
       # not grant edit access to this table and check_can_save will raise
-      # FphsException. Temporarily switch the user's in-memory app_type
-      # to the bulk message app for the duration of the update so the
-      # access checks pass, then restore it afterwards. The user record
-      # is not persisted with this change. See issue #1129.
-      original_app_type = current_user&.app_type
+      # FphsException. Run the update in the bulk message app context
+      # without changing the user's saved or effective app type. See issue #1129.
       bulk_msg_app = Settings.bulk_msg_app
-      current_user.app_type = bulk_msg_app if current_user && bulk_msg_app
+      if current_user && bulk_msg_app
+        current_user.with_app_type(bulk_msg_app) { update_response(current_user, response) }
+      else
+        update_response(current_user, response)
+      end
+    end
 
+    private
+
+    def update_response(current_user, response)
       self.class.transaction do
         update!(current_user: current_user, response: response)
-        # If there is a zeus_bulk_message_status, this is a retry. Mark the status as such so we can get a refreshed status
+        # A retry should mark its status for refreshing.
         zbms = zeus_bulk_message_status
-        if zbms
-          zbms.update!(status: 'retrying', current_user: current_user)
-        end
+        zbms&.update!(status: 'retrying', current_user: current_user)
       end
-    ensure
-      current_user.app_type = original_app_type if current_user
     end
 
   end

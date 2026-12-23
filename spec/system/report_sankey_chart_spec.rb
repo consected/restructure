@@ -176,7 +176,7 @@ describe 'sankey chart reports', js: true, driver: $browser_driver do
   end
 
   def navigate_to_reports_list
-    expect(page).to have_css("a[href='/reports']")
+    expect(page).to have_css("a[href$='/reports']")
     click_link 'Reports'
     expect(page).to have_css('.data-results table.tablesorter')
     finish_page_loading

@@ -2,10 +2,10 @@
 
 # View a page layout as a standalone dashboard or page
 class PageLayoutsController < ApplicationController
-  # App type changes must happen before checking user access controls
+  before_action :authenticate_user_or_admin!
+  # App type changes must happen before checking user access controls.
   include AppTypeChange
 
-  before_action :authenticate_user_or_admin!
   before_action :index_authorized?, only: %i[index]
   before_action :show_authorized?, only: %i[show show_content]
   before_action :set_page_layout, only: %i[show show_content]

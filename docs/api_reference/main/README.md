@@ -7,14 +7,19 @@ The ReStructure API is a REST API allowing access to all aspects of user functio
 ## Authentication
 
 Simple authentication uses a shared secret. Pass the API credentials as HTTP headers
-and set the app type as a URL parameter:
+and select the app type by namespacing the URL path:
 
 ```text
 X-User-Email: <api user email address>
 X-User-Token: <shared secret>
 ```
 
-`use_app_type=<app-type name or id>`
+`/app_types/<app-type name or id>/masters/create.json`
+
+Every API request must use an app type namespace. The `use_app_type` parameter is ignored for API
+requests. A GET request without a namespace is redirected into one, and POST, PUT, PATCH and DELETE
+requests without a namespace are rejected with `400`. A namespace naming an app type the user
+cannot use is rejected with `403`. See [App Type URL Namespaces](../../dev_reference/main/app_type_url_namespaces.md).
 
 As a fallback, you can alternatively pass the email and token as query parameters.
 This risks leaking sensitive information in URLs and server logs.

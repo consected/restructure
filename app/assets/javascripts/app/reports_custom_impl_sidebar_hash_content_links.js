@@ -4,8 +4,14 @@ _fpa.reports_custom_handling.add_handler_implementation('sidebar_hash_content_li
   const $block = this.$block;
   window.setTimeout(function () {
 
-    const target = "table td[data-col-type] a[href^='/content']";
-    $(target).each(function (ev) {
+    const target = 'table td[data-col-type] a';
+    const is_content_link = function (link) {
+      const href = $(link).attr('href');
+      return typeof href === 'string' && _fpa.app_paths.app_relative_path(href).indexOf('/content') === 0;
+    };
+    $(target).filter(function () {
+      return is_content_link(this);
+    }).each(function (ev) {
       let href = $(this).attr('href');
 
       $(this)
@@ -21,6 +27,7 @@ _fpa.reports_custom_handling.add_handler_implementation('sidebar_hash_content_li
     })
 
     $block.on('click', target, function (ev) {
+      if (!is_content_link(this)) return;
       let href = $(this).attr('href');
       let hash = href.split('#')[1];
       if (hash) hash = `#${hash}`;

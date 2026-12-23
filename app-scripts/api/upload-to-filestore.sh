@@ -31,7 +31,7 @@ if [ ${res} != 0 ] || [ ! "${upload_md5}" ]; then
 fi
 
 # echo "Checking file ${upload_filename} with MD5 hash ${upload_md5}"
-upload_test="$(curl ${curl_args} "${upload_server}/nfs_store/chunk/${container_id}.json?activity_log_id=${activity_log_id}&activity_log_type=${activity_log_type}&use_app_type=${upload_app_type}&user_email=${upload_user_email}&user_token=${upload_user_token}&file_name=${upload_filename}&file_hash=${upload_md5}")"
+upload_test="$(curl ${curl_args} "${upload_server}/app_types/${upload_app_type}/nfs_store/chunk/${container_id}.json?activity_log_id=${activity_log_id}&activity_log_type=${activity_log_type}&user_email=${upload_user_email}&user_token=${upload_user_token}&file_name=${upload_filename}&file_hash=${upload_md5}")"
 
 res=$?
 
@@ -73,7 +73,7 @@ if [ "$(echo ${upload_test} | grep '"result":"not found"')" ] || [ "$(echo ${upl
     echo "Uploading file ${chunk_path} -- size ${chunk_size} -- ${content_range}"
 
     upload_res=$(
-      curl ${curl_args} "${upload_server}/nfs_store/chunk.json?user_email=${upload_user_email}&user_token=${upload_user_token}" \
+      curl ${curl_args} "${upload_server}/app_types/${upload_app_type}/nfs_store/chunk.json?user_email=${upload_user_email}&user_token=${upload_user_token}" \
         -H "Content-Range: ${content_range}" \
         -F "upload_set=${upload_set}" \
         -F "file_hash=${upload_md5}" \
@@ -120,7 +120,7 @@ else
 fi
 
 echo "Closing upload"
-conf_res=$(curl ${curl_args} -XPUT "${upload_server}/nfs_store/chunk/${container_id}.json?user_email=${upload_user_email}&user_token=${upload_user_token}" \
+conf_res=$(curl ${curl_args} -XPUT "${upload_server}/app_types/${upload_app_type}/nfs_store/chunk/${container_id}.json?user_email=${upload_user_email}&user_token=${upload_user_token}" \
   -F "activity_log_id=${activity_log_id}" \
   -F "activity_log_type=${activity_log_type}" \
   -F "container_id=${container_id}" \

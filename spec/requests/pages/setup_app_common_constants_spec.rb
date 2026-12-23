@@ -30,6 +30,29 @@ RSpec.describe 'Application setup common constants', type: :request do
     expect(response.body).not_to include(Settings::AdminEmail)
   end
 
+  it 'provides the server unscoped-path configuration on signed-out and signed-in pages' do
+    sign_out :user
+    get '/users/sign_in'
+
+    expect(response).to have_http_status(:ok)
+    sign_in_config = response.body.match(
+      /_fpa\.state\.app_type_unscoped_paths\s*=\s*(\{.*?\});/m
+    )&.captures&.first
+    expect(sign_in_config).to be_present
+    expect(JSON.parse(sign_in_config)).to eq(AppTypeNamespaceMiddleware.unscoped_client_config)
+
+    sign_in @user
+    get '/masters/search'
+
+    expect(response).to have_http_status(:ok)
+    signed_in_config = response.body.match(
+      /_fpa\.state\.app_type_unscoped_paths\s*=\s*(\{.*?\});/m
+    )&.captures&.first
+    expect(signed_in_config).to be_present
+    expect(JSON.parse(signed_in_config)).to eq(AppTypeNamespaceMiddleware.unscoped_client_config)
+    expect(AppTypeNamespaceMiddleware.unscoped_path?('/app_version.json')).to be(true)
+  end
+
   it 'embeds the allowlisted common constants and excludes sensitive settings' do
     get '/masters/search'
 

@@ -1323,7 +1323,13 @@ module FeatureSupport
   def dismiss_all_alerts
     finish_page_loading
 
-    all('div.alert button.close', wait: 0).each(&:click)
+    # An alert can be replaced or removed when the page redirects (such as into the app type
+    # namespace after login) between finding its close button and clicking it.
+    all('div.alert button.close', wait: 0).each do |button|
+      button.click
+    rescue Selenium::WebDriver::Error::StaleElementReferenceError
+      puts_debug 'Alert was already removed - skipping'
+    end
     sleep 0.5
   end
 

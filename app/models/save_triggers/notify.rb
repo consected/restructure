@@ -456,6 +456,7 @@ class SaveTriggers::Notify < SaveTriggers::SaveTriggersBase
     job.perform_later(@message_notification, for_item: @item,
                                              on_complete_config: @on_complete,
                                              alt_batch_user: @alt_batch_user,
+                                             alt_batch_user_app_type_id: @alt_batch_user&.app_type_id,
                                              ignore_no_recipients: @ignore_no_recipients,
                                              no_tracker_entry: @no_tracker_entry,
                                              require_email_sent: @require_email_sent)

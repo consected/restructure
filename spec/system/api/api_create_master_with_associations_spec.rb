@@ -115,8 +115,7 @@ describe 'API create master with associated records - Issue #924', js: true, dri
     curl = <<~END_STR
       curl -XPOST -s \
       -H "Content-Type: application/json" \
-      "#{options[:server]}/masters/create.json?\
-      use_app_type=#{options[:app_type]}&\
+      "#{options[:server]}/app_types/#{options[:app_type]}/masters/create.json?\
       user_email=#{options[:user_email]}&\
       user_token=#{options[:user_token]}" \
       -d '#{json_body}'

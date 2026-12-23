@@ -192,8 +192,11 @@ Rails.application.routes.draw do
 
   resources :info_pages, only: %i[show]
 
+  get '/app_version', to: 'app_version#show', defaults: { format: :json }
+
   get 'pages/home' => 'pages#home'
   get 'pages/app_home' => 'pages#app_home'
+  get '/admin/home', to: 'pages#admin_home', as: 'admin_home'
   resources :pages, only: %i[index show] do
     member do
       get :template

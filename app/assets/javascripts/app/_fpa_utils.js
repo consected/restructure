@@ -840,6 +840,6 @@ _fpa.utils.embedded_report = function (repname, alt_data) {
     console.error(referring_record);
     return `<div class="tag-embedded-report--error" id="tag_embedded_report_results-${divid}-missing-data">Cannot load report - missing data</div>`;
   }
-  var res = `<div class="tag-embedded-report tag_embedded_report_results-${repname}" id="${divid}"><a ${htags} href="/reports/${repname}?embed=true&part=results&${search_attrs}&commit=table" class="on-postprocess-click">loading...</a></div>`;
+  var res = `<div class="tag-embedded-report tag_embedded_report_results-${repname}" id="${divid}"><a ${htags} href="${_fpa.app_paths.app_path(`/reports/${repname}?embed=true&part=results&${search_attrs}&commit=table`)}" class="on-postprocess-click">loading...</a></div>`;
   return res;
 }

@@ -10,7 +10,7 @@
 # as a matching user, requests going through this shared authentication gate
 # never refreshed the *admin* scope's inactivity timer, only the user scope's.
 # This was especially significant for XHR requests (such as the "Continue
-# working" keep-alive link, GET /pages/version.json via data-remote="true"),
+# working" keep-alive link, GET /app_version.json via data-remote="true"),
 # since ApplicationController#check_temp_passwords and #setup_navs - the only
 # other places that touch current_admin - both return early for request.xhr?.
 #
@@ -81,12 +81,12 @@ describe 'admin session timeout via shared authentication gate', js: true, drive
   end
 
   # Fires the same XHR keep-alive request as the "Continue working" link
-  # (GET /pages/version.json, data-remote="true") and returns its HTTP status.
+  # (GET /app_version.json, data-remote="true") and returns its HTTP status.
   def keep_alive_ping
     page.execute_script(<<~JS)
       window.__keepAliveStatus = 'pending';
       window.__keepAliveBody = null;
-      fetch('/pages/version.json', { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+      fetch('/app_version.json', { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
         .then(function(r) { window.__keepAliveStatus = r.status; return r.text(); })
         .then(function(t) { window.__keepAliveBody = t; })
         .catch(function(e) { window.__keepAliveStatus = 'error'; window.__keepAliveBody = e.toString(); });
@@ -103,9 +103,10 @@ describe 'admin session timeout via shared authentication gate', js: true, drive
 
   # PagesController#index (the root path) renders the admin panel when current_admin
   # is present, or redirects to masters search when only current_user remains.
+  # The admin index is served at /admin/home. A timed-out admin is redirected to sign in instead.
   def admin_area_reachable?
-    visit '/'
-    current_path == '/'
+    visit '/admin/home'
+    current_path == '/admin/home'
   end
 
   it 'keeps the admin session alive across AdminTimeout when only shared XHR keep-alive requests occur' do

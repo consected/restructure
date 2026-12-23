@@ -28,16 +28,6 @@ _fpa.loaded.preload = function () {
     // Check the session timeout
     if (_fpa.status.session.is_counting) _fpa.status.session.count_down();
 
-    // Check if another tab has changed the app type
-    if (_fpa.state.current_user) {
-      var atid = _fpa.state.current_user.app_type_id;
-      var prev_atid = window.localStorage.getItem('session_app_type_id');
-      if (atid && prev_atid && prev_atid != atid) {
-        _fpa.clear_flash_notices();
-        _fpa.flash_notice(`The application being used has switched in another tab. To avoid issues you should <a class="btn btn-default" href="/pages/app_home">reopen this page<a>`, 'warning')
-      }
-    }
-
     // Force a reload of images when the window gains focus
     $('.image-to-load').each(function () {
       $(this)[0].src = `${$(this)[0].src}#`
@@ -47,6 +37,7 @@ _fpa.loaded.preload = function () {
 _fpa.loaded.default = function () {
 
   _fpa.cache.clean();
+  _fpa.app_paths.normalize_rendered_paths(document);
 
   _fpa.timed_flash_fadeout();
   _fpa.form_utils.format_block();
@@ -123,7 +114,7 @@ _fpa.loaded.default = function () {
     if (!viewed) {
       var help_icon = $('a[data-target="#help-sidebar"]');
       var help_href = help_icon.attr('href');
-      help_icon.attr('href', '/help/user_reference/main/first_login.md?display_as=embedded').click()
+      help_icon.attr('href', _fpa.app_paths.app_path('/help/user_reference/main/first_login.md?display_as=embedded')).click()
       window.setTimeout(function () {
         help_icon.attr('href', help_href);
       })
@@ -211,9 +202,10 @@ _fpa.loaded.default = function () {
 
     // Prevent the page-transition overlay for links that trigger file downloads
     // (NFS store downloads, CSV exports, admin attachment downloads, or any link with download attribute)
-    var is_download = href.indexOf('/nfs_store/downloads/') >= 0 ||
+    var relative_href = _fpa.app_paths.app_relative_path(href);
+    var is_download = relative_href.indexOf('/nfs_store/downloads/') >= 0 ||
       href.match(/\.(csv|ics)(\?|$)/) ||
-      href.indexOf('/attachment') >= 0 ||
+      relative_href.indexOf('/attachment') >= 0 ||
       $(this).attr('download') !== undefined ||
       $(this).hasClass('export-csv');
 
