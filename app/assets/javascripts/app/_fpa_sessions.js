@@ -1,3 +1,8 @@
+// Reset the client timer after successful server activity. Pages without a session timer (or without _fpa.status) are skipped.
+_fpa.reset_session_timeout = function () {
+  if (_fpa.status && _fpa.status.session) _fpa.status.session.reset_timeout();
+};
+
 _fpa.session = function (timeout, sign_in_path) {
   if (!timeout) return;
   this.timeout = timeout;

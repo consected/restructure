@@ -133,6 +133,7 @@ _nfs_store.fs_browser = function ($outer) {
       dataType: 'json',
       global: false
     }).done(function (data) {
+      _fpa.reset_session_timeout();
       $checkOnly.remove();
       if (data.action === 'background') {
         remove_check_fields();

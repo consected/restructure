@@ -163,6 +163,7 @@ var SecureView = function () {
         }
       })
         .done(function (data) {
+          _fpa.reset_session_timeout();
           console.log('Completed search - results count:' + response_count);
           _fpa.ajax_done(block);
 
@@ -564,6 +565,7 @@ var SecureView = function () {
     url += $.param(params);
 
     $.ajax({ url: url, dataType: 'json' }).done(function (data) {
+      _fpa.reset_session_timeout();
       _this.page_count = data.page_count;
       _this.current_zoom = data.default_zoom || 'fit';
       _this.can_preview = data.can_preview;
@@ -1089,6 +1091,8 @@ var SecureView = function () {
     }
     else {
       $preview_item.on('load', function () {
+        // Page images are requested by the browser rather than $.ajax, so reset the client session timer here
+        _fpa.reset_session_timeout();
         _this.page_loaded($(this));
       }).on('error', function (ev) {
         _this.clean_page();
