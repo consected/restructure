@@ -258,6 +258,67 @@
         </div>
       </div>
     </div>
+
+    <div class="panel panel-default">
+      <div class="panel-heading" role="tab" id="heading-delayed-job">
+        <h4 class="panel-title">
+          <a class="collapsed" role="button" data-toggle="collapse" data-target="#collapse-delayed-job" data-parent="#server-info-accordion" href="#collapse-delayed-job" aria-expanded="false" aria-controls="collapse-delayed-job">
+            Delayed Job
+          </a>
+        </h4>
+      </div>
+      <div id="collapse-delayed-job" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading-delayed-job">
+        <div class="panel-body">
+          <h4>Queue Summary</h4>
+          <%= render partial: 'admin/job_reviews/queue_summary', locals: { summary: @delayed_job_summary, link_queue_length: true } %>
+
+          <h4>Locked Jobs</h4>
+          <% if @delayed_job_summary[:locked_jobs].any? %>
+            <ul>
+              <% @delayed_job_summary[:locked_jobs].each do |job| %>
+                <li>
+                  <%= link_to job[:id], admin_job_reviews_path(filter: { id: job[:id] }) %>
+                  — running for <%= time_ago_in_words(job[:locked_at]) %>
+                </li>
+              <% end %>
+            </ul>
+          <% else %>
+            <p class="text-muted">No locked jobs</p>
+          <% end %>
+
+          <h4>Workers Available: <%= @delayed_job_summary[:worker_count] %></h4>
+          <% if @delayed_job_summary[:workers_by_hostname].any? %>
+            <% @delayed_job_summary[:workers_by_hostname].each do |process| %>
+              <h5><%= process[:hostname].presence || 'Unknown hostname' %> (<%= pluralize(process[:count], 'worker') %>)</h5>
+              <table class="table table-condensed">
+                <thead>
+                  <tr>
+                    <th>PID</th>
+                    <th>Queues</th>
+                    <th>Started At</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% process[:workers].each do |worker| %>
+                    <tr>
+                      <td><%= worker['pid'] %></td>
+                      <td><%= Array(worker['queues']).join(', ').presence || 'all queues' %></td>
+                      <td><%= worker['started_at'] %></td>
+                    </tr>
+                  <% end %>
+                </tbody>
+              </table>
+            <% end %>
+          <% else %>
+            <p class="text-muted">No live workers registered</p>
+          <% end %>
+
+          <%= form_tag(admin_app_types_restart_delayed_job_url, remote: true, id: 'form-restart-dj-delayed-job') do %>
+            <%= submit_tag "Restart DelayedJob" %>
+          <% end %>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
