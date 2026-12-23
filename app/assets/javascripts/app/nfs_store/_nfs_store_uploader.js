@@ -245,6 +245,7 @@ _nfs_store.uploader = function ($outer) {
       data: test_params,
       type: 'PUT',
       success: function (result) {
+        _fpa.reset_session_timeout();
         console.log('Sent all done message');
       }
     });
@@ -298,6 +299,7 @@ _nfs_store.uploader = function ($outer) {
         };
 
         $.getJSON(fileupload_config.url + '/' + getContainerId(), test_params, function (result) {
+          _fpa.reset_session_timeout();
           if (result.result == 'found' && !result.completed) {
             var file_size = result.file_size;
             var chunk_count = result.chunk_count;
@@ -404,7 +406,11 @@ _nfs_store.uploader = function ($outer) {
     if (not_visible)
       $.scrollTo($block, 0, { offset: -$(window).height() * 0.8 });
 
+  }).on('fileuploadchunkdone', function () {
+    // Chunks are sent with $.ajax rather than data-remote, so reset the client session timer for each one
+    _fpa.reset_session_timeout();
   }).on('fileuploaddone', function (e, data) {
+    _fpa.reset_session_timeout();
     console.log('fileuploadaddone');
     var file = data.result.file;
     var $block = getFileBlock();

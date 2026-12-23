@@ -27,6 +27,21 @@ module ApplicationHelper
     object_instance.class.definition.full_item_type_name.hyphenate
   end
 
+  # The session that times out first, for the client session timer: its timeout in seconds, and the sign-in and
+  # sign-out paths for that scope. The admin session is used if the timeouts are equal.
+  def client_session_timeout
+    sessions = []
+    if current_admin
+      sessions << { seconds: current_admin.timeout_in.to_i, sign_in_path: new_admin_session_path,
+                    sign_out_path: destroy_admin_session_path }
+    end
+    if current_user
+      sessions << { seconds: current_user.timeout_in.to_i, sign_in_path: new_user_session_path,
+                    sign_out_path: destroy_user_session_path }
+    end
+    sessions.min_by { |session| session[:seconds] }
+  end
+
   # For dynamic models using option types, add a URL marker for substitution on the front end
   def option_type_url_marker
     return unless object_instance.class.respond_to? :definition

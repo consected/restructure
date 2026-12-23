@@ -1,6 +1,15 @@
-_fpa.session = function (timeout) {
-  if (!timeout) return;
+// Reset the client timer after successful server activity. Pages without a running session timer are skipped.
+_fpa.reset_session_timeout = function () {
+  if (_fpa.status && _fpa.status.session && _fpa.status.session.timeout) _fpa.status.session.reset_timeout();
+};
+
+// settings: { seconds, sign_in_path, sign_out_path } for the session that times out first
+_fpa.session = function (settings) {
+  if (!settings) return;
+  var timeout = settings.seconds;
   this.timeout = timeout;
+  this.sign_in_path = settings.sign_in_path;
+  this.sign_out_path = settings.sign_out_path;
   this.default_timeout = timeout + this.tick / 1000;
   if (timeout <= this.alarm_time) this.alarm_time = timeout * 0.7;
   this.start_counting(true);
@@ -33,6 +42,8 @@ _fpa.session.prototype = {
   reset_timeout: function () {
     // console.log("reset_timeout to "+this.default_timeout + ' seconds');
     window.localStorage.setItem('session_last_reset', this.time_now());
+    // count_down only removes the warning while alarmed is set, so remove it here
+    if (this.alarmed) _fpa.clear_flash_notices();
     this.alarmed = null;
   },
 
@@ -59,7 +70,7 @@ _fpa.session.prototype = {
       console.log("timed out!");
       // Prevent an unsaved form blocking the return to the home page
       $('.field-was-changed').removeClass('field-was-changed');
-      window.location.href = "/";
+      window.location.href = this.sign_in_path;
     } else {
       if (this.alarmed) {
         _fpa.clear_flash_notices();
@@ -68,7 +79,7 @@ _fpa.session.prototype = {
         let tr = this.time_remaining();
         let trmin = Math.round(tr / 60);
         console.log(`Session will timeout in ${tr} seconds`)
-        var msg = `<p>Your session will time out in ${trmin} ${trmin == 1 ? 'minute' : 'minutes'}.</p><p><a href="/pages/version.json" data-remote="true" class="btn btn-warning session-warning-continue">Continue working</a> to continue working</a> or <a href="/users/sign_out"  data-method="delete" class="btn btn-default">logout</a></p>`;
+        var msg = `<p>Your session will time out in ${trmin} ${trmin == 1 ? 'minute' : 'minutes'}.</p><p><a href="/pages/version.json" data-remote="true" class="btn btn-warning session-warning-continue">Continue working</a> to continue working</a> or <a href="${this.sign_out_path}"  data-method="delete" class="btn btn-default">logout</a></p>`;
         var warning = _fpa.flash_notice(msg, 'warning');
         warning.find('a.session-warning-continue').on('click', function () {
           _fpa.status.session.reset_timeout();

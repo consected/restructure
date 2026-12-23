@@ -1,6 +1,7 @@
 /**
  * Purpose: verify the filestore browser submits native downloads for small selections
  * and shows a notice instead of submitting when the server queues a background archive.
+ * A successful download check also resets the client session timer.
  */
 describe('NFS store background downloads', function () {
   var containerId = 'background-download-spec';
@@ -67,6 +68,16 @@ describe('NFS store background downloads', function () {
     expect(_fpa.flash_notice).not.toHaveBeenCalled();
     expect($form.find('input[type="hidden"][name="commit"]').length).toBe(0);
     expect($form.find('input[name="check_only"]').length).toBe(0);
+  });
+
+  it('resets the client session timer when the download check succeeds', function () {
+    spyOn(_fpa, 'reset_session_timeout');
+    ajax_response({ action: 'download' });
+    spyOn($form[0], 'submit');
+
+    $outer.find('.container-browse-download').trigger('click');
+
+    expect(_fpa.reset_session_timeout).toHaveBeenCalled();
   });
 
   it('shows the server message and does not submit the form for a background action', function () {
