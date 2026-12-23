@@ -41,8 +41,10 @@ module DelayedJobExtras
       if ref_record
         # Prefix with '- ' (the YAML list-item marker that always precedes _aj_globalid)
         # to avoid the leading underscore being treated as a SQL LIKE single-character wildcard.
-        res = res.where(['handler LIKE ?',
-                         "%- _aj_globalid: gid://#{Settings::GlobalIdPrefix}/#{ref_record.class}/#{ref_record.id}%"])
+        # The GlobalID must be followed by a line break or the end of the handler, so that id 42
+        # does not also match id 420.
+        gid = "- _aj_globalid: gid://#{Settings::GlobalIdPrefix}/#{ref_record.class}/#{ref_record.id}"
+        res = res.where(['handler LIKE ? OR handler LIKE ?', "%#{gid}\n%", "%#{gid}"])
       end
 
       res = res.where(queue: queue) if queue

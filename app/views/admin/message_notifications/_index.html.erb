@@ -33,6 +33,13 @@
             <% %w(id app_type master_id user_id item message_type layout_template_name content_template_name data recipient_user_ids created_at).each do |i| %>
             <tr><td><%= i.humanize %>:</td><td><%= list_item.send(i) %></td></tr>
             <% end %>
+            <% if current_admin.can_admin?(:job_reviews) && list_item.status != Messaging::MessageNotification::StatusComplete %>
+              <% job = list_item.background_job %>
+              <% if job %>
+                <% job_state = job.failed? ? 'failed' : (job.locked_at ? 'running' : 'queued') %>
+                <tr><td>Background job:</td><td><%= link_to "#{job.id} (#{job_state})", admin_job_reviews_path(filter: { id: job.id }) %></td></tr>
+              <% end %>
+            <% end %>
           </table>
           <% ci_data = list_item.calendar_invite_data %>
           <% nfs_attachments = list_item.nfsstore_attachment_references %>
