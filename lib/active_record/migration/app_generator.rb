@@ -532,6 +532,7 @@ module ActiveRecord
         end
 
         field_changes = added.present? || removed.present? || changed.present?
+        structural = removed.present? || changed.present?
 
         full_field_list = (old_colnames + new_colnames + col_names).uniq.map(&:to_sym)
         setup_fields(full_field_list)
@@ -545,8 +546,18 @@ module ActiveRecord
           removed_history = []
         end
 
-        drop_activity_log_views(schema, table_name)
-        dropped_reference_views = drop_reference_views(schema, table_name) if field_changes
+        dropped_activity_log_views = []
+        dropped_reference_views = []
+        if field_changes
+          dropped_activity_log_views = drop_activity_log_views(schema, table_name, structural:)
+          dropped_reference_views = drop_reference_views(schema, table_name, structural:)
+          if structural
+            al_metadata = dropped_reference_views.index_by { |view| [view['schemaname'], view['viewname']] }
+            self.al_reference_views = al_reference_views.map do |view|
+              view.merge(al_metadata[[view['schemaname'], view['viewname']]] || {})
+            end
+          end
+        end
 
         if belongs_to_model && !old_colnames.include?(belongs_to_model) && !col_names.include?(belongs_to_model_field)
           begin
@@ -694,8 +705,23 @@ module ActiveRecord
           end
         end
 
-        recreate_reference_views(dropped_reference_views, schema, table_name) if field_changes
-        recreate_activity_log_views
+        if field_changes
+          recreate_activity_log_views
+          al_reference_names = al_reference_views.map { |view| [view['schemaname'], view['viewname']] }
+          views_to_recreate = if structural
+                                dropped_reference_views.reject do |view|
+                                  al_reference_names.include?([view['schemaname'], view['viewname']])
+                                end
+                              else
+                                al_dependent_views = dropped_activity_log_views.reject do |view|
+                                  al_reference_names.include?([view['schemaname'], view['viewname']])
+                                end
+                                (dropped_reference_views + al_dependent_views).uniq do |view|
+                                  view['oid'] || [view['schemaname'], view['viewname']]
+                                end
+                              end
+          recreate_reference_views(views_to_recreate, schema, table_name)
+        end
 
         change_comments
       rescue StandardError, ActiveRecord::StatementInvalid => e
@@ -703,36 +729,64 @@ module ActiveRecord
       end
 
       #
-      # Drops all activity log related views referencing the specified table
+      # Captures activity-log reference views. For additions, drops them and their dependents here;
+      # structural changes drop the complete dependency graph through #drop_reference_views.
       # @param [String] schema for the table
       # @param [String] table_name to check for references
-      # @return [Array{Hash}] all dropped views
-      def drop_activity_log_views(schema, table_name)
-        # If there was an activity log referencing this table, drop it, then recreate it at the end
+      # @param [Boolean] structural whether columns are being removed or changed
+      # @return [Array{Hash}] all dropped views, including transitive dependents
+      def drop_activity_log_views(schema, table_name, structural:)
         view_tn = table_name.sub(/^activity_log_/, 'al_')
         view_name = "#{view_tn}_from_al_%"
-        reference_views = Admin::MigrationGenerator.view_definitions(schema, view_name)
-        reference_views&.each do |view|
-          Rails.logger.warn "Dropping AL dependent view #{view['schemaname']}.#{view['viewname']} which references #{schema}.#{table_name} via activity log"
-          execute <<~END_SQL
-            DROP VIEW #{view['schemaname']}.#{view['viewname']} CASCADE;
-          END_SQL
-        end
-
+        reference_views = Admin::MigrationGenerator.view_definitions(schema, view_name).to_a
         self.al_reference_views = reference_views
+        return [] if structural || reference_views.empty?
+
+        dependent_views = reference_views.flat_map do |view|
+          dependent_views_for(schema, view['viewname'], include_relation: true)
+        end
+        dependent_views = dependent_views.group_by { |view| view['oid'] }.map do |_oid, paths|
+          paths.max_by { |view| view['depth'].to_i }
+        end
+        ensure_dependent_views_recreatable!(dependent_views, schema, table_name)
+
+        reference_views.each do |view|
+          details = dependent_views.find do |candidate|
+            candidate['schemaname'] == view['schemaname'] && candidate['viewname'] == view['viewname']
+          end
+          view.merge!(details) if details
+        end
+        drop_dependent_views(dependent_views)
+        dependent_views
       end
 
       #
-      # Drop all recreatable views that depend on the specified relation, including transitive
-      # dependents, before changing the relation's fields.
+      # Drop dependent views before field changes. Structural changes traverse all dependents;
+      # additions retain the earlier direct dynamic-model-view refresh behavior.
       # @param [String] schema for the table
       # @param [String] table_name to check for references
+      # @param [Boolean] structural whether columns are being removed or changed
       # @return [Array{Hash}] array of view definitions that were dropped
-      def drop_reference_views(schema, table_name)
-        dependent_views = dependent_views_for(schema, table_name)
-        ensure_dependent_views_recreatable!(dependent_views, schema, table_name)
-        drop_dependent_views(dependent_views)
-        dependent_views
+      def drop_reference_views(schema, table_name, structural:)
+        if structural
+          dependent_views = dependent_views_for(schema, table_name)
+          ensure_dependent_views_recreatable!(dependent_views, schema, table_name)
+          drop_dependent_views(dependent_views)
+          return dependent_views
+        end
+
+        al_views = al_reference_views.map { |view| [view['schemaname'], view['viewname']] }
+        direct_views = Admin::MigrationGenerator.views_referencing_table(schema, table_name).select do |view|
+          DynamicModel.active.find_by(table_name: view['viewname']).present? &&
+            al_views.exclude?([view['schemaname'], view['viewname']])
+        end
+        direct_views.each do |view|
+          Rails.logger.warn "Dropping dependent view #{view['schemaname']}.#{view['viewname']} which references #{schema}.#{table_name}\n" \
+                            "view_definition: \n#{view['view_definition']}"
+          view.merge!(dependent_view_metadata(view['schemaname'], view['viewname']))
+          execute "DROP VIEW #{connection.quote_table_name("#{view['schemaname']}.#{view['viewname']}")}"
+        end
+        direct_views
       end
 
       #
@@ -747,15 +801,17 @@ module ActiveRecord
       #
       # Recreate the activity log reference views previously dropped in #drop_activity_log_views
       def recreate_activity_log_views
-        al_reference_views&.each do |view|
+        al_reference_views.each do |view|
           new_view_sql = view['definition'].dup
           new_view_sql = new_view_sql.gsub(/dest\..+,\n/, "--removed-col\n")
           new_view_sql = new_view_sql.sub('--removed-col', 'dest.*,')
           new_view_sql = new_view_sql.gsub(/--removed-col.*\n/, '')
+          relation = connection.quote_table_name("#{view['schemaname']}.#{view['viewname']}")
           execute <<~END_SQL
-            create view #{view['schemaname']}.#{view['viewname']} as
+            create view #{relation} as
             #{new_view_sql}
           END_SQL
+          apply_dependent_view_metadata(view, relation)
         end
       end
 
@@ -1258,7 +1314,7 @@ module ActiveRecord
         end
       end
 
-      def dependent_views_for(schema_name, relation_name)
+      def dependent_views_for(schema_name, relation_name, include_relation: false)
         relation = "#{schema_name}.#{relation_name}"
         relation_oid = connection.select_value(
           "SELECT to_regclass(#{connection.quote(relation)})::oid"
@@ -1267,16 +1323,7 @@ module ActiveRecord
 
         connection.execute(<<~SQL.squish).to_a
           WITH RECURSIVE dependent_views(view_oid, depth, path) AS (
-            SELECT v.oid, 1, ARRAY[v.oid]
-            FROM pg_depend d
-            JOIN pg_rewrite r ON r.oid = d.objid
-            JOIN pg_class v ON v.oid = r.ev_class
-            WHERE d.classid = 'pg_rewrite'::regclass
-              AND d.refclassid = 'pg_class'::regclass
-              AND d.deptype = 'n'
-              AND d.refobjid = #{relation_oid}
-              AND r.ev_class <> d.refobjid
-              AND v.relkind IN ('v', 'm')
+            SELECT #{relation_oid}::oid, 0, ARRAY[#{relation_oid}::oid]
 
             UNION ALL
 
@@ -1298,6 +1345,16 @@ module ActiveRecord
             c.relname AS viewname,
             c.relkind,
             c.relacl::text AS relacl,
+            COALESCE(array_to_json(c.reloptions)::text, '[]') AS reloptions,
+            obj_description(c.oid, 'pg_class') AS view_comment,
+            COALESCE((
+              SELECT json_agg(json_build_array(a.attname, col_description(c.oid, a.attnum)))::text
+              FROM pg_attribute a
+              WHERE a.attrelid = c.oid
+                AND a.attnum > 0
+                AND NOT a.attisdropped
+                AND col_description(c.oid, a.attnum) IS NOT NULL
+            ), '[]') AS column_comments,
             pg_get_viewdef(c.oid, true) AS view_definition,
             dependent.depth,
             EXISTS (
@@ -1335,7 +1392,68 @@ module ActiveRecord
           ) dependent
           JOIN pg_class c ON c.oid = dependent.view_oid
           JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE dependent.depth > 0 OR #{include_relation}
           ORDER BY dependent.depth, n.nspname, c.relname
+        SQL
+      end
+
+      def dependent_view_metadata(schema_name, relation_name)
+        relation = "#{schema_name}.#{relation_name}"
+        relation_oid = connection.select_value(
+          "SELECT to_regclass(#{connection.quote(relation)})::oid"
+        )
+        return {} unless relation_oid
+
+        connection.execute(<<~SQL.squish).first.to_h
+          SELECT
+            c.oid,
+            n.nspname AS schemaname,
+            c.relname AS viewname,
+            c.relkind,
+            c.relacl::text AS relacl,
+            COALESCE(array_to_json(c.reloptions)::text, '[]') AS reloptions,
+            obj_description(c.oid, 'pg_class') AS view_comment,
+            COALESCE((
+              SELECT json_agg(json_build_array(a.attname, col_description(c.oid, a.attnum)))::text
+              FROM pg_attribute a
+              WHERE a.attrelid = c.oid
+                AND a.attnum > 0
+                AND NOT a.attisdropped
+                AND col_description(c.oid, a.attnum) IS NOT NULL
+            ), '[]') AS column_comments,
+            pg_get_viewdef(c.oid, true) AS view_definition,
+            0 AS depth,
+            EXISTS (
+              SELECT 1
+              FROM pg_trigger t
+              JOIN pg_proc p ON p.oid = t.tgfoid
+              JOIN pg_namespace pn ON pn.oid = p.pronamespace
+              WHERE t.tgrelid = c.oid
+                AND t.tgname = 'view_skip_updates_trig'
+                AND pn.nspname = 'ml_app'
+                AND p.proname = 'view_skip_updates'
+            ) AS has_view_skip_updates_trigger,
+            (
+              SELECT string_agg(t.tgname, ', ' ORDER BY t.tgname)
+              FROM pg_trigger t
+              LEFT JOIN pg_proc p ON p.oid = t.tgfoid
+              LEFT JOIN pg_namespace pn ON pn.oid = p.pronamespace
+              WHERE t.tgrelid = c.oid
+                AND NOT (
+                  t.tgname = 'view_skip_updates_trig'
+                  AND pn.nspname = 'ml_app'
+                  AND p.proname = 'view_skip_updates'
+                )
+            ) AS blocking_trigger_names,
+            (
+              SELECT string_agg(r.rulename, ', ' ORDER BY r.rulename)
+              FROM pg_rewrite r
+              WHERE r.ev_class = c.oid
+                AND r.rulename <> '_RETURN'
+            ) AS blocking_rule_names
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE c.oid = #{relation_oid}
         SQL
       end
 
@@ -1403,6 +1521,7 @@ module ActiveRecord
 
           relation = connection.quote_table_name(view_relation_name)
           execute("CREATE VIEW #{relation} AS #{view['view_definition']}")
+          apply_dependent_view_metadata(view, relation)
 
           next unless view['has_view_skip_updates_trigger']
 
@@ -1411,6 +1530,22 @@ module ActiveRecord
             INSTEAD OF INSERT OR UPDATE ON #{relation}
             FOR EACH ROW EXECUTE PROCEDURE ml_app.view_skip_updates();
           SQL
+        end
+      end
+
+      def apply_dependent_view_metadata(view, relation)
+        options = JSON.parse(view['reloptions'].presence || '[]')
+        option_assignments = options.map do |option|
+          name, value = option.split('=', 2)
+          "#{connection.quote_column_name(name)} = #{connection.quote(value)}"
+        end
+        execute("ALTER VIEW #{relation} SET (#{option_assignments.join(', ')})") if option_assignments.any?
+
+        execute "COMMENT ON VIEW #{relation} IS #{connection.quote(view['view_comment'])}" if view['view_comment']
+
+        JSON.parse(view['column_comments'].presence || '[]').each do |column_name, comment|
+          column = connection.quote_column_name(column_name)
+          execute "COMMENT ON COLUMN #{relation}.#{column} IS #{connection.quote(comment)}"
         end
       end
 
