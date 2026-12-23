@@ -36,8 +36,9 @@ by default.
 Requests that are not app specific are not namespaced and are not enforced. The authoritative
 prefixes and path patterns are `AppTypeNamespaceMiddleware::UNSCOPED_ROUTE_PREFIXES` and
 `AppTypeNamespaceMiddleware::UNSCOPED_PATH_PATTERNS`. This server-side configuration covers
-admin and authentication routes, shared assets and report endpoints, `/pages/version` (including
-format suffixes), and generated `handlebars-<env>` template bundles.
+admin and authentication routes, shared assets and report endpoints, `/app_version` (including
+format suffixes), the legacy `/pages/version` route (including format suffixes) for existing
+callers, and generated `handlebars-<env>` template bundles.
 A request that includes an app namespace before any of these unscoped paths returns `404 Not Found`
 directly from the middleware; the prefix is never stripped and the Rails app is not called.
 Unprefixed requests to those paths continue to work. A validated namespaced destination is
@@ -112,6 +113,11 @@ person. They need an explicit namespace to reach the intended app. A plain path 
 is only redirected into the user's *stored* app, which is the shared state this feature avoids, and a
 non-GET request or an API request without a namespace is rejected.
 
+- Public pages (`/info_pages/<template>`, rendered from message templates in the `public` category) do
+  not need a namespace. `InfoPagesController` does not resolve an app type and its content is chosen
+  by template name, not app type, so a plain `{{base_url}}/info_pages/<template>` link works for
+  everyone, signed in or not. For a signed-in user the navigation and app configuration on that page
+  come from the user's stored app type, not the URL.
 - Message templates and notifications (email, SMS): build links from `{{base_url}}` and include the
   namespace, for example `{{base_url}}/app_types/<app-type-name>/masters/{{master_id}}`.
 - API callers, including a REDCap data entry trigger configured by hand: use
