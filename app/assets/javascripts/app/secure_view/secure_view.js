@@ -1091,8 +1091,8 @@ var SecureView = function () {
     }
     else {
       $preview_item.on('load', function () {
-        // Page images are requested by the browser rather than $.ajax, so reset the client session timer here
-        _fpa.reset_session_timeout();
+        // Only images confirm a page was returned: iframes also load error and sign-in pages
+        if ($(this).is('img')) _fpa.reset_session_timeout();
         _this.page_loaded($(this));
       }).on('error', function (ev) {
         _this.clean_page();

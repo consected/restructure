@@ -1745,7 +1745,9 @@ _fpa = {
     _fpa.handle_remotes();
     if (current_user || current_admin) {
 
-      if (current_user && current_user.app_type_id && !(controller_name == 'app_types' && action_name == 'upload')) {
+      // The sign-in pages do not need the template, and loading it would refresh a session that is still signed in
+      if (current_user && current_user.app_type_id && !(controller_name == 'app_types' && action_name == 'upload') &&
+        controller_name != 'sessions') {
         // On admin pages the main template can be very large and slow to
         // compile, but the admin UI does not actually depend on it. Load it
         // in the background and immediately mark templates as loaded so the

@@ -42,6 +42,8 @@ _fpa.session.prototype = {
   reset_timeout: function () {
     // console.log("reset_timeout to "+this.default_timeout + ' seconds');
     window.localStorage.setItem('session_last_reset', this.time_now());
+    // count_down only removes the warning while alarmed is set, so remove it here
+    if (this.alarmed) _fpa.clear_flash_notices();
     this.alarmed = null;
   },
 
