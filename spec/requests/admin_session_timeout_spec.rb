@@ -23,7 +23,8 @@ require 'rails_helper'
 # bug meant it never did so whenever a matching current_user was present.
 #
 # The fix evaluates both current_user and current_admin unconditionally.
-# Client-side timer values for #1684 are also covered below.
+# The client-side timer uses the admin timeout for admin-only sessions, and the shorter
+# timeout when an admin is also signed in as their matching user (#1684).
 describe 'admin session timeout via shared authentication gate', type: :request do
   include UserSupport
 

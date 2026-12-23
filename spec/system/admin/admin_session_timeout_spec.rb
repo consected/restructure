@@ -23,7 +23,8 @@
 #   requests occur (proving the fix), while the matching user stays logged in.
 # - The admin scope still times out on genuine inactivity (negative control,
 #   confirming AdminTimeout is actually enforced and our probe detects it).
-# - Admin client-side timeout warnings and Continue behavior for #1684.
+# - Admin timeout warning flash, the Continue action, and a single warning when the
+#   admin and matching user are both signed in (#1684).
 
 require 'rails_helper'
 
@@ -156,9 +157,12 @@ describe 'admin session timeout via shared authentication gate', js: true, drive
                                                                    'client timer should use the shorter AdminTimeout'
 
     trigger_session_warning
-
     expect(page).to have_css('.flash .alert-warning', wait: 5)
-    expect(all('.flash .alert-warning', visible: true).size).to eq(1)
+
+    # A second trigger exercises the clear-then-re-add path, which must not stack warnings
+    trigger_session_warning
+
+    expect(page).to have_css('.flash .alert-warning', count: 1, wait: 5)
   end
 
   it 'keeps the admin session alive across AdminTimeout when only shared XHR keep-alive requests occur' do

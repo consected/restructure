@@ -29,4 +29,4 @@ The default timeout is **{{user_session_timeout}} minutes** _(based on server se
 
 After timeout, all tabs or windows associated with the _user’s_ session will automatically redirect to the _user_ login page to avoid unintentionally leaving application data on screen indefinitely.
 
-An _admin_ session also times out after a period of inactivity, and a warning with a **Continue working** link is shown before it does. If an admin is also signed in as a user, the shorter of the two timeouts applies.
+An _admin_ session also times out after a period of inactivity, and a warning with a **Continue working** link is shown before it does. If an admin is also signed in as a user, the page returns to the start page at the shorter of the two timeouts; the user session itself still ends at its own timeout.
