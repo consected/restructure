@@ -14,6 +14,7 @@ class Admin::ServerInfoController < AdminController
     @passenger_stats = si.passenger_status
     @passenger_memory_stats = si.passenger_memory_stats
     @processes = si.processes
+    @delayed_job_summary = si.delayed_job_summary
     @disk_usage = si.disk_usage
     @instance_id = si.instance_id
     @nfs_source_filesystem_status = si.nfs_source_filesystem_status
