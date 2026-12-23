@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 # Verifies dynamic-model, custom, and activity-log reference views survive supported field and
-# `view_sql` changes, including transitive dependents and view metadata.
+# `view_sql` changes, including transitive dependents, reference-only column additions, and view metadata.
 # Saves are refused without removing dependents when they have non-ReStructure rules, triggers,
 # materialized views, or explicit grants. Grant examples require the PostgreSQL role `fpa_user`.
 # Saves run in `before(:all)` because migrations use a separate connection and conflict with
@@ -106,12 +106,16 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
   def clean_up_test_objects
     %w[
       dep_view_custom_alphas
+      dep_view_ordering_alphas
+      dep_view_ordering_zetas
       dep_view_trigger_alphas
       dep_view_granted_alphas
       dep_view_rule_alphas
       dep_view_bases_from_al_activity_log
       dep_view_activity_log_dependents
       dep_view_refused_granted_alphas
+      dep_view_direct_grant_alphas
+      al_dep_view_master_bases_from_al_activity_log
     ].each do |view_name|
       @conn.execute("DROP VIEW IF EXISTS #{schema_name}.#{view_name} CASCADE")
     end
@@ -121,8 +125,13 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
         dep_view_bases
         dep_view_alphas
         dep_view_betas
+        dep_view_ordering_alphas
+        dep_view_ordering_zetas
         dep_view_refused_bases
         dep_view_refused_alphas
+        dep_view_direct_grant_bases
+        dep_view_direct_grant_alphas
+        activity_log_dep_view_master_bases
       ]
     ).find_each do |dm|
       dm.disable!(@admin)
@@ -133,9 +142,16 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
     @conn.execute("DROP TABLE IF EXISTS #{schema_name}.dep_view_basis_history CASCADE")
     @conn.execute("DROP TABLE IF EXISTS #{schema_name}.dep_view_bases CASCADE")
     @conn.execute("DROP VIEW IF EXISTS #{schema_name}.dep_view_refused_alphas CASCADE")
+    @conn.execute("DROP VIEW IF EXISTS #{schema_name}.dep_view_direct_grant_alphas CASCADE")
     @conn.execute("DROP TABLE IF EXISTS #{schema_name}.dep_view_refused_basis_history CASCADE")
     @conn.execute("DROP TABLE IF EXISTS #{schema_name}.dep_view_refused_bases CASCADE")
     @conn.execute("DROP VIEW IF EXISTS #{schema_name}.dep_view_bases_from_al_activity_log CASCADE")
+    @conn.execute("DROP VIEW IF EXISTS #{schema_name}.al_dep_view_master_bases_from_al_activity_log CASCADE")
+    @conn.execute("DROP TABLE IF EXISTS #{schema_name}.dep_view_direct_grant_basis_history CASCADE")
+    @conn.execute("DROP TABLE IF EXISTS #{schema_name}.dep_view_direct_grant_bases CASCADE")
+    @conn.execute("DROP TABLE IF EXISTS #{schema_name}.activity_log_dep_view_master_basis_history CASCADE")
+    @conn.execute("DROP TABLE IF EXISTS #{schema_name}.activity_log_dep_view_master_bases CASCADE")
+    @conn.execute("DROP TABLE IF EXISTS #{schema_name}.al_dep_view_master_reference_metadata CASCADE")
     @conn.execute("DROP TABLE IF EXISTS #{schema_name}.dep_view_al_reference_metadata CASCADE")
   end
 
@@ -161,6 +177,51 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
       )
       @base.current_admin = @admin
       @base.update_tracker_events
+
+      @ordering_parent = create_view_model(
+        'dep_view_ordering_zetas',
+        "select id, master_id, name from #{schema_name}.dep_view_bases"
+      )
+      @ordering_child = create_view_model(
+        'dep_view_ordering_alphas',
+        "select base.id, base.master_id, base.name from #{schema_name}.dep_view_bases base " \
+        "join #{schema_name}.dep_view_ordering_zetas parent using (id)"
+      )
+
+      # Use an activity-log-style source name to exercise reference refresh when
+      # adding only the master reference column, with no configured-field changes.
+      @master_reference_base = DynamicModel.create!(
+        current_admin: @admin,
+        name: 'activity log master reference base',
+        table_name: 'activity_log_dep_view_master_bases',
+        category: :test,
+        schema_name:,
+        primary_key_name: :id,
+        foreign_key_name: nil,
+        field_list: 'name'
+      )
+      @master_reference_base.current_admin = @admin
+      @master_reference_base.update_tracker_events
+      @conn.execute(
+        "CREATE TABLE #{schema_name}.al_dep_view_master_reference_metadata (id integer, name text)"
+      )
+      @conn.execute(<<~SQL.squish)
+        CREATE VIEW #{schema_name}.al_dep_view_master_bases_from_al_activity_log AS
+        SELECT dest.id,
+               dest.name,
+               metadata.id AS metadata_id,
+               metadata.name AS metadata_name,
+               'activity-log-reference'::text AS reference_marker
+        FROM #{schema_name}.activity_log_dep_view_master_bases dest
+        JOIN #{schema_name}.al_dep_view_master_reference_metadata metadata ON false
+      SQL
+      save_definition!(@master_reference_base, foreign_key_name: 'master_id')
+      @master_reference_view_has_master_id_after_add = @conn.select_value(
+        'SELECT EXISTS (SELECT 1 FROM information_schema.columns ' \
+        "WHERE table_schema = '#{schema_name}' " \
+        "AND table_name = 'al_dep_view_master_bases_from_al_activity_log' " \
+        "AND column_name = 'master_id')"
+      )
 
       @alphas = create_view_model('dep_view_alphas',
                                   "select id, master_id, name from #{schema_name}.dep_view_bases")
@@ -192,6 +253,10 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
       # Saving the table-backed model with an added field (drops and recreates views referencing the table)
       save_definition!(@base, field_list: 'name extra')
       @views_after_field_change = views_present
+      @ordering_parent_exists_after_field_change = view_exists?('dep_view_ordering_zetas')
+      @ordering_child_exists_after_field_change = view_exists?('dep_view_ordering_alphas')
+      @ordering_parent_definition_after_field_change = view_definition('dep_view_ordering_zetas')
+      @ordering_child_definition_after_field_change = view_definition('dep_view_ordering_alphas')
       @al_reference_view_exists_after_field_change = view_exists?('dep_view_bases_from_al_activity_log')
       @al_reference_view_definition_after_field_change = view_definition('dep_view_bases_from_al_activity_log')
       @al_reference_view_has_extra_after_field_change = @conn.select_value(
@@ -374,6 +439,13 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
       @field_refusal_granted_dependent_exists = view_exists?('dep_view_refused_granted_alphas')
       @field_refusal_granted_dependent_acl = view_acl('dep_view_refused_granted_alphas')
       if @fpa_user_exists
+        @conn.execute("DROP VIEW #{schema_name}.dep_view_refused_granted_alphas")
+        save_definition!(@field_refusal_base, field_list: 'name extra')
+        @conn.execute(
+          "create view #{schema_name}.dep_view_refused_granted_alphas as " \
+          "select id from #{schema_name}.dep_view_refused_bases"
+        )
+        @conn.execute("grant select on #{schema_name}.dep_view_refused_granted_alphas to fpa_user")
         begin
           save_definition!(@field_refusal_base, field_list: 'name')
         rescue StandardError => e
@@ -388,6 +460,37 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
         @field_refusal_granted_dependent_exists_after_removal = view_exists?('dep_view_refused_granted_alphas')
         @field_refusal_granted_dependent_acl_after_removal = view_acl('dep_view_refused_granted_alphas')
       end
+
+      @direct_grant_base = DynamicModel.create!(
+        current_admin: @admin,
+        name: 'dep view direct grant base',
+        table_name: 'dep_view_direct_grant_bases',
+        category: :test,
+        schema_name:,
+        primary_key_name: :id,
+        foreign_key_name: :master_id,
+        field_list: 'name'
+      )
+      @direct_grant_base.current_admin = @admin
+      @direct_grant_base.update_tracker_events
+      create_view_model(
+        'dep_view_direct_grant_alphas',
+        "select id, master_id, name from #{schema_name}.dep_view_direct_grant_bases"
+      )
+      @conn.execute("GRANT SELECT ON #{schema_name}.dep_view_direct_grant_alphas TO fpa_user") if @fpa_user_exists
+      begin
+        save_definition!(@direct_grant_base, field_list: 'name extra')
+      rescue StandardError => e
+        @direct_grant_field_addition_error = e
+      end
+      @direct_grant_base.reload
+      @direct_grant_extra_column_exists = @conn.select_value(
+        'SELECT EXISTS (SELECT 1 FROM information_schema.columns ' \
+        "WHERE table_schema = '#{schema_name}' AND table_name = 'dep_view_direct_grant_bases' " \
+        "AND column_name = 'extra')"
+      )
+      @direct_grant_view_exists = view_exists?('dep_view_direct_grant_alphas')
+      @direct_grant_view_acl = view_acl('dep_view_direct_grant_alphas')
     rescue StandardError => e
       @create_error = e
     end
@@ -407,12 +510,23 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
     expect(@views_after_field_change).to include('dep_view_alphas')
   end
 
+  it 'recreates directly dependent views in dependency order when a field is added' do
+    expect(@ordering_parent_exists_after_field_change).to be true
+    expect(@ordering_child_exists_after_field_change).to be true
+    expect(@ordering_parent_definition_after_field_change).to include('dep_view_bases')
+    expect(@ordering_child_definition_after_field_change).to include('dep_view_ordering_zetas')
+  end
+
   it 'recreates an activity-log reference before its custom dependent when fields change' do
     expect(@al_reference_view_exists_after_field_change).to be true
     expect(@al_reference_view_has_extra_after_field_change).to be true
     expect(@al_reference_view_definition_after_field_change).to include('extra')
     expect(@al_dependent_exists_after_field_change).to be true
     expect(@al_dependent_definition_after_field_change).to eq(@al_dependent_definition_before_field_change)
+  end
+
+  it 'refreshes activity-log references when only the master reference column is added' do
+    expect(@master_reference_view_has_master_id_after_add).to be true
   end
 
   it 'keeps the dependent dynamic view when the view_sql of the view it depends on changes' do
@@ -485,13 +599,26 @@ RSpec.describe 'Dynamic model saves with dependent views (issue #1710)', type: :
     expect(@custom_view_column_comment_after_field_change).to eq(@custom_view_column_comment_before_view_sql_change)
   end
 
-  it 'allows a field addition without disturbing a granted view' do
+  it 'refuses a field addition without disturbing a granted view' do
     skip 'PostgreSQL role fpa_user is not present; grant preservation cannot be tested' unless @fpa_user_exists
 
-    expect(@field_addition_error).to be_nil
-    expect(@field_refusal_extra_column_exists).to be true
+    expect(@field_addition_error).to be_present
+    expect(@field_addition_error.message).to include('dep_view_refused_granted_alphas')
+    expect(@field_addition_error.message).to match(/privilege|grant/i)
+    expect(@field_refusal_extra_column_exists).to be false
     expect(@field_refusal_granted_dependent_exists).to be true
     expect(@field_refusal_granted_dependent_acl).to include('fpa_user')
+  end
+
+  it 'refuses a field addition when a direct dynamic view has explicit privileges' do
+    skip 'PostgreSQL role fpa_user is not present; grant refusal cannot be tested' unless @fpa_user_exists
+
+    expect(@direct_grant_field_addition_error).to be_present
+    expect(@direct_grant_field_addition_error.message).to include('dep_view_direct_grant_alphas')
+    expect(@direct_grant_field_addition_error.message).to match(/privilege|grant/i)
+    expect(@direct_grant_extra_column_exists).to be false
+    expect(@direct_grant_view_exists).to be true
+    expect(@direct_grant_view_acl).to include('fpa_user')
   end
 
   it 'refuses a field removal when a dependent view has explicit privileges' do
