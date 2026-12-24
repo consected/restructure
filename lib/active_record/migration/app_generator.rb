@@ -314,14 +314,18 @@ module ActiveRecord
           dir.up do
             unless skip_view_recreate
               puts "-- create or replace view #{schema}.#{table_name}"
-              execute dynamic_model_view_sql
+              replace_dynamic_model_view(dynamic_model_view_sql)
             end
             execute view_skip_updates_trigger_sql
           end
           dir.down do
             unless skip_view_recreate
               puts "-- drop view #{schema}.#{table_name}"
-              execute reverse_dynamic_model_view_sql
+              if updating?
+                replace_dynamic_model_view(reverse_dynamic_model_view_sql)
+              else
+                execute reverse_dynamic_model_view_sql
+              end
             end
             execute reverse_view_skip_updates_trigger_sql
           end
@@ -528,6 +532,11 @@ module ActiveRecord
         end
 
         field_changes = added.present? || removed.present? || changed.present?
+        adding_belongs_to_reference = belongs_to_model &&
+                                      old_colnames.exclude?(belongs_to_model) &&
+                                      col_names.exclude?(belongs_to_model_field)
+        adding_master_reference = !no_master_association && !reverting? && col_names.exclude?('master_id')
+        refresh_dependent_views = field_changes || adding_belongs_to_reference || adding_master_reference
 
         full_field_list = (old_colnames + new_colnames + col_names).uniq.map(&:to_sym)
         setup_fields(full_field_list)
@@ -541,8 +550,8 @@ module ActiveRecord
           removed_history = []
         end
 
-        drop_activity_log_views(schema, table_name)
-        dropped_reference_views = drop_reference_views(schema, table_name) if field_changes
+        dropped_reference_views = []
+        dropped_reference_views = drop_reference_views(schema, table_name) if refresh_dependent_views
 
         if belongs_to_model && !old_colnames.include?(belongs_to_model) && !col_names.include?(belongs_to_model_field)
           begin
@@ -690,8 +699,7 @@ module ActiveRecord
           end
         end
 
-        recreate_reference_views(dropped_reference_views, schema, table_name) if field_changes
-        recreate_activity_log_views
+        recreate_reference_views(dropped_reference_views, schema, table_name) if refresh_dependent_views
 
         change_comments
       rescue StandardError, ActiveRecord::StatementInvalid => e
@@ -699,78 +707,61 @@ module ActiveRecord
       end
 
       #
-      # Drops all activity log related views referencing the specified table
-      # @param [String] schema for the table
-      # @param [String] table_name to check for references
-      # @return [Array{Hash}] all dropped views
-      def drop_activity_log_views(schema, table_name)
-        # If there was an activity log referencing this table, drop it, then recreate it at the end
-        view_tn = table_name.sub(/^activity_log_/, 'al_')
-        view_name = "#{view_tn}_from_al_%"
-        reference_views = Admin::MigrationGenerator.view_definitions(schema, view_name)
-        reference_views&.each do |view|
-          Rails.logger.warn "Dropping AL dependent view #{view['schemaname']}.#{view['viewname']} which references #{schema}.#{table_name} via activity log"
-          execute <<~END_SQL
-            DROP VIEW #{view['schemaname']}.#{view['viewname']} CASCADE;
-          END_SQL
-        end
-
-        self.al_reference_views = reference_views
-      end
-
-      #
-      # Drop all views referencing the specified table, only if they
-      # have a dynamic model definition (view matches dynamic model "table_name"),
-      # so that we don't inadvertently drop any views created in the DB outside of ReStructure
-      # @param [String] schema for the table
-      # @param [String] table_name to check for references
       # @return [Array{Hash}] array of view definitions that were dropped
       def drop_reference_views(schema, table_name)
-        other_ref_views = Admin::MigrationGenerator.views_referencing_table(schema, table_name)
-        other_ref_views = other_ref_views.select do |v|
-          DynamicModel.active.find_by table_name: v['viewname']
+        view_tn = table_name.sub(/^activity_log_/, 'al_')
+        view_name = "#{view_tn}_from_al_%"
+        self.al_reference_views = Admin::MigrationGenerator.view_definitions(schema, view_name).to_a
+
+        dependent_views = dependent_views_for(schema, table_name)
+        al_reference_views.each do |view|
+          dependent_views.concat(
+            dependent_views_for(view['schemaname'], view['viewname'], include_relation: true)
+          )
+        end
+        dependent_views = dependent_views.group_by { |view| view['oid'] }.map do |_oid, paths|
+          paths.max_by { |view| view['depth'].to_i }
         end
 
-        other_ref_views&.each do |view|
-          Rails.logger.warn "Dropping dependent view #{view['schemaname']}.#{view['viewname']} which references #{schema}.#{table_name}\n" \
-                            "view_definition: \n#{view['view_definition']}"
-          execute <<~END_SQL
-            DROP VIEW #{view['schemaname']}.#{view['viewname']};
-          END_SQL
+        al_reference_views.each do |view|
+          details = dependent_views.find do |candidate|
+            candidate['schemaname'] == view['schemaname'] && candidate['viewname'] == view['viewname']
+          end
+          view.merge!(details) if details
         end
 
-        other_ref_views
+        ensure_dependent_views_recreatable!(dependent_views, schema, table_name)
+        drop_dependent_views(dependent_views)
+        dependent_views
       end
 
       #
-      # Recreate views related to dynamic models, that were previously dropped
+      # Recreate views that were dropped before changing their source relation
       # @param [Array{Hash}] dropped_reference_views array of view definitions that were dropped
       # @param [String] schema_name for the table that caused the view to be dropped
       # @param [String] table_name for the table that caused the view to be dropped
       def recreate_reference_views(dropped_reference_views, schema_name, table_name)
-        dropped_reference_views&.each do |view|
-          Rails.logger.warn "Recreate dependent view #{view['schemaname']}.#{view['viewname']} which references #{schema_name}.#{table_name}\n" \
-                            "view_definition: \n#{view['view_definition']}"
-          execute <<~END_SQL
-            create view #{view['schemaname']}.#{view['viewname']} as
-            #{view['view_definition']}
-          END_SQL
-        end
+        recreate_dependent_views(
+          dropped_reference_views,
+          schema_name,
+          table_name,
+          activity_log_views: al_reference_views
+        )
       end
 
       #
-      # Recreate the activity log reference views previously dropped in #drop_activity_log_views
-      def recreate_activity_log_views
-        al_reference_views&.each do |view|
-          new_view_sql = view['definition'].dup
-          new_view_sql = new_view_sql.gsub(/dest\..+,\n/, "--removed-col\n")
-          new_view_sql = new_view_sql.sub('--removed-col', 'dest.*,')
-          new_view_sql = new_view_sql.gsub(/--removed-col.*\n/, '')
-          execute <<~END_SQL
-            create view #{view['schemaname']}.#{view['viewname']} as
-            #{new_view_sql}
-          END_SQL
-        end
+      # Recreate one activity-log reference view with its current source columns
+      def recreate_activity_log_views(view)
+        new_view_sql = view['definition'].dup
+        new_view_sql = new_view_sql.gsub(/dest\..+,\n/, "--removed-col\n")
+        new_view_sql = new_view_sql.sub('--removed-col', 'dest.*,')
+        new_view_sql = new_view_sql.gsub(/--removed-col.*\n/, '')
+        relation = connection.quote_table_name("#{view['schemaname']}.#{view['viewname']}")
+        execute <<~END_SQL
+          create view #{relation} as
+          #{new_view_sql}
+        END_SQL
+        apply_dependent_view_metadata(view, relation)
       end
 
       def change_comments
@@ -1118,16 +1109,40 @@ module ActiveRecord
 
       def dynamic_model_view_sql
         <<~DO_TEXT
-          DROP VIEW if exists #{schema}.#{table_name} CASCADE;
+          DROP VIEW if exists #{schema}.#{table_name};
           CREATE VIEW #{schema}.#{table_name} AS
           #{view_sql};
         DO_TEXT
+      end
+
+      def replace_dynamic_model_view(view_sql)
+        relation_name = "#{schema}.#{table_name}"
+        relation_acl = connection.select_value(
+          'SELECT relacl::text FROM pg_class ' \
+          "WHERE oid = to_regclass(#{connection.quote(relation_name)})::oid"
+        )
+        raise "Cannot replace #{relation_name}; view has explicit privileges: #{relation_acl}" if relation_acl.present?
+
+        dependent_views = dependent_views_for(schema, table_name)
+        ensure_dependent_views_recreatable!(dependent_views, schema, table_name)
+        drop_dependent_views(dependent_views)
+        execute view_sql
+        recreate_dependent_views(dependent_views, schema, table_name)
       end
 
       def reverse_dynamic_model_view_sql
         if updating?
           dynamic_model_view_sql
         else
+          dependent_views = dependent_views_for(schema, table_name)
+          if dependent_views.any?
+            dependent_view_names = dependent_views.map do |view|
+              "#{view['schemaname']}.#{view['viewname']}"
+            end.uniq.join(', ')
+            raise "Cannot rollback #{schema}.#{table_name}; dependent views cannot be recreated " \
+                  "without their source: #{dependent_view_names}"
+          end
+
           "DROP VIEW if exists #{schema}.#{table_name} CASCADE;"
         end
       end
@@ -1261,6 +1276,201 @@ module ActiveRecord
           external_identifier_trigger_sql
         else
           "DROP FUNCTION if exists #{trigger_fn_name}() CASCADE"
+        end
+      end
+
+      def dependent_views_for(schema_name, relation_name, include_relation: false)
+        relation = "#{schema_name}.#{relation_name}"
+        relation_oid = connection.select_value(
+          "SELECT to_regclass(#{connection.quote(relation)})::oid"
+        )
+        return [] unless relation_oid
+
+        connection.execute(<<~SQL.squish).to_a
+          WITH RECURSIVE dependent_views(view_oid, depth, path) AS (
+            SELECT #{relation_oid}::oid, 0, ARRAY[#{relation_oid}::oid]
+
+            UNION ALL
+
+            SELECT v.oid, parent.depth + 1, parent.path || v.oid
+            FROM dependent_views parent
+            JOIN pg_depend d ON d.refobjid = parent.view_oid
+            JOIN pg_rewrite r ON r.oid = d.objid
+            JOIN pg_class v ON v.oid = r.ev_class
+            WHERE d.classid = 'pg_rewrite'::regclass
+              AND d.refclassid = 'pg_class'::regclass
+              AND d.deptype = 'n'
+              AND r.ev_class <> d.refobjid
+              AND v.relkind IN ('v', 'm')
+              AND NOT (v.oid = ANY(parent.path))
+          )
+          SELECT
+            c.oid,
+            n.nspname AS schemaname,
+            c.relname AS viewname,
+            c.relkind,
+            c.relacl::text AS relacl,
+            COALESCE(array_to_json(c.reloptions)::text, '[]') AS reloptions,
+            obj_description(c.oid, 'pg_class') AS view_comment,
+            COALESCE((
+              SELECT json_agg(json_build_array(a.attname, col_description(c.oid, a.attnum)))::text
+              FROM pg_attribute a
+              WHERE a.attrelid = c.oid
+                AND a.attnum > 0
+                AND NOT a.attisdropped
+                AND col_description(c.oid, a.attnum) IS NOT NULL
+            ), '[]') AS column_comments,
+            pg_get_viewdef(c.oid, true) AS view_definition,
+            dependent.depth,
+            EXISTS (
+              SELECT 1
+              FROM pg_trigger t
+              JOIN pg_proc p ON p.oid = t.tgfoid
+              JOIN pg_namespace pn ON pn.oid = p.pronamespace
+              WHERE t.tgrelid = c.oid
+                AND t.tgname = 'view_skip_updates_trig'
+                AND pn.nspname = 'ml_app'
+                AND p.proname = 'view_skip_updates'
+            ) AS has_view_skip_updates_trigger,
+            (
+              SELECT string_agg(t.tgname, ', ' ORDER BY t.tgname)
+              FROM pg_trigger t
+              LEFT JOIN pg_proc p ON p.oid = t.tgfoid
+              LEFT JOIN pg_namespace pn ON pn.oid = p.pronamespace
+              WHERE t.tgrelid = c.oid
+                AND NOT (
+                  t.tgname = 'view_skip_updates_trig'
+                  AND pn.nspname = 'ml_app'
+                  AND p.proname = 'view_skip_updates'
+                )
+            ) AS blocking_trigger_names,
+            (
+              SELECT string_agg(r.rulename, ', ' ORDER BY r.rulename)
+              FROM pg_rewrite r
+              WHERE r.ev_class = c.oid
+                AND r.rulename <> '_RETURN'
+            ) AS blocking_rule_names
+          FROM (
+            SELECT view_oid, MAX(depth) AS depth
+            FROM dependent_views
+            GROUP BY view_oid
+          ) dependent
+          JOIN pg_class c ON c.oid = dependent.view_oid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE dependent.depth > 0 OR #{include_relation}
+          ORDER BY dependent.depth, n.nspname, c.relname
+        SQL
+      end
+
+      def ensure_dependent_views_recreatable!(dependent_views, schema_name, relation_name)
+        blockers = dependent_views.flat_map do |view|
+          view_name = "#{view['schemaname']}.#{view['viewname']}"
+          view_blockers = []
+          view_blockers << "#{view_name} (materialized view)" if view['relkind'] == 'm'
+          view_blockers << "#{view_name} (explicit privileges: #{view['relacl']})" if view['relacl'].present?
+          if view['blocking_trigger_names'].present?
+            view_blockers << "#{view_name} (trigger: #{view['blocking_trigger_names']})"
+          end
+          view_blockers << "#{view_name} (rule: #{view['blocking_rule_names']})" if view['blocking_rule_names'].present?
+          view_blockers.concat(non_view_dependent_objects(view['oid']).map do |object_name|
+            "#{view_name} has dependent object #{object_name}"
+          end)
+          view_blockers
+        end.uniq
+        return if blockers.empty?
+
+        raise "Cannot replace #{schema_name}.#{relation_name}; dependent objects cannot be recreated automatically: " \
+              "#{blockers.join('; ')}"
+      end
+
+      def non_view_dependent_objects(relation_oid)
+        connection.execute(<<~SQL.squish).pluck('object_name')
+          SELECT DISTINCT pg_describe_object(d.classid, d.objid, d.objsubid) AS object_name
+          FROM pg_depend d
+          LEFT JOIN pg_rewrite r
+            ON d.classid = 'pg_rewrite'::regclass
+            AND r.oid = d.objid
+          LEFT JOIN pg_class dependent_relation ON dependent_relation.oid = r.ev_class
+          WHERE d.refclassid = 'pg_class'::regclass
+            AND d.refobjid = #{relation_oid}
+            AND d.classid <> 'pg_trigger'::regclass
+            AND NOT (
+              d.classid = 'pg_rewrite'::regclass
+              AND dependent_relation.relkind IN ('v', 'm')
+            )
+            AND NOT (
+              d.classid = 'pg_type'::regclass
+              AND EXISTS (
+                SELECT 1
+                FROM pg_type row_type
+                WHERE row_type.oid = d.objid
+                  AND row_type.typrelid = #{relation_oid}
+              )
+            )
+        SQL
+      end
+
+      def drop_dependent_views(dependent_views)
+        dependent_views.sort_by { |view| [-view['depth'].to_i, view['schemaname'], view['viewname']] }.each do |view|
+          relation = connection.quote_table_name("#{view['schemaname']}.#{view['viewname']}")
+          execute "DROP VIEW #{relation}"
+        end
+      end
+
+      def recreate_dependent_views(dependent_views, schema_name, relation_name, activity_log_views: [])
+        activity_log_views = activity_log_views.index_by do |view|
+          [view['schemaname'], view['viewname']]
+        end
+        dependent_views.sort_by { |view| [view['depth'].to_i, view['schemaname'], view['viewname']] }.each do |view|
+          if (activity_log_view = activity_log_views[[view['schemaname'], view['viewname']]])
+            recreate_activity_log_views(activity_log_view)
+            next
+          end
+
+          view_relation_name = "#{view['schemaname']}.#{view['viewname']}"
+          message = "Recreated dependent view #{view_relation_name} which references #{schema_name}.#{relation_name}"
+          puts "-- #{message}" # rubocop:disable Rails/Output
+          Rails.logger.warn "#{message}\nview_definition:\n#{view['view_definition']}"
+
+          relation = connection.quote_table_name(view_relation_name)
+          execute("CREATE VIEW #{relation} AS #{view['view_definition']}")
+          apply_dependent_view_metadata(view, relation)
+
+          next unless view['has_view_skip_updates_trigger']
+
+          execute <<~SQL.squish
+            CREATE TRIGGER view_skip_updates_trig
+            INSTEAD OF INSERT OR UPDATE ON #{relation}
+            FOR EACH ROW EXECUTE PROCEDURE ml_app.view_skip_updates();
+          SQL
+        end
+      end
+
+      def apply_dependent_view_metadata(view, relation)
+        options = JSON.parse(view['reloptions'].presence || '[]')
+        option_assignments = options.map do |option|
+          name, value = option.split('=', 2)
+          "#{connection.quote_column_name(name)} = #{connection.quote(value)}"
+        end
+        execute("ALTER VIEW #{relation} SET (#{option_assignments.join(', ')})") if option_assignments.any?
+
+        execute "COMMENT ON VIEW #{relation} IS #{connection.quote(view['view_comment'])}" if view['view_comment']
+
+        column_comments = JSON.parse(view['column_comments'].presence || '[]')
+        return if column_comments.blank?
+
+        relation_columns = connection.select_values(<<~SQL.squish)
+          SELECT attname
+          FROM pg_attribute
+          WHERE attrelid = #{connection.quote(relation)}::regclass
+            AND attnum > 0
+            AND NOT attisdropped
+        SQL
+        column_comments.each do |column_name, comment|
+          next unless relation_columns.include?(column_name)
+
+          column = connection.quote_column_name(column_name)
+          execute "COMMENT ON COLUMN #{relation}.#{column} IS #{connection.quote(comment)}"
         end
       end
 
